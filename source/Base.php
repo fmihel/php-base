@@ -7,12 +7,12 @@ require_once __DIR__ . '/BaseException.php';
 class Base
 {
 
-    private static $bases = [];
-    private static $_codings = [];
-    private static $_types = [];
+    private static $bases       = [];
+    private static $_codings    = [];
+    private static $_types      = [];
     private static $_fieldsInfo = [];
     private static $stat_enable = false;
-    private static $stat = [
+    private static $stat        = [
         'count' => [],
     ];
 
@@ -23,11 +23,11 @@ class Base
     public static function lazy_connect(string $server, string $user, string $pass, string $baseName, string $alias)
     {
         self::$promise[$alias] = [
-            'server' => $server,
-            'user' => $user,
-            'pass' => $pass,
+            'server'   => $server,
+            'user'     => $user,
+            'pass'     => $pass,
             'baseName' => $baseName,
-            'alias' => $alias,
+            'alias'    => $alias,
         ];
     }
     /** connect to base
@@ -80,7 +80,8 @@ class Base
         }
     }
 
-    /** set or return charset
+    /**
+     *  set or return charset
      *
      * example set default charset
      * base::charSet('mybase','UTF-8');
@@ -93,8 +94,8 @@ class Base
      * base::charSet('mybase','UTF-8');
      * ...
      * base::charSet('mybase','restory');
-     *
      */
+
     public static function charSet(string $base, $coding = null)
     {
 
@@ -108,7 +109,7 @@ class Base
         }
 
         // убираем путаницу с UTF-8 и utf8
-        if (!is_null($coding)) {
+        if (! is_null($coding)) {
             $coding = strtolower($coding);
             if ($coding === 'utf-8') {
                 $coding = 'utf8';
@@ -124,7 +125,7 @@ class Base
 
             if ($coding === 'story') {
 
-                if (!isset(self::$_codings[$base])) {
+                if (! isset(self::$_codings[$base])) {
                     self::$_codings[$base] = [];
                 }
 
@@ -132,7 +133,7 @@ class Base
 
             } else if ($coding === 'restory') {
                 $_base->db->set_charset(array_pop(self::$_codings[$base]));
-            } else if (!$_base->db->set_charset($coding)) {
+            } else if (! $_base->db->set_charset($coding)) {
                 throw new BaseException('error set charSet = ' . $coding, $base);
             } else {
                 $_base->charset = $coding;
@@ -147,7 +148,7 @@ class Base
         if ($newCoding) {
             self::$storyCharSet = self::charSet($base);
             self::charSet($base, $newCoding);
-        };
+        }
     }
     private static function restoryCharSet($base)
     {
@@ -173,7 +174,7 @@ class Base
             $promise = self::$promise[$base];
             if (self::connect($promise['server'], $promise['user'], $promise['pass'], $promise['baseName'], $promise['alias'])) {
                 return self::$bases[$base];
-            };
+            }
 
         }
 
@@ -204,18 +205,18 @@ class Base
 
             if (self::$stat_enable) {
                 self::stat_query_count($sql);
-            };
+            }
 
             $res = $db->query($sql);
 
             if ($res === false) {
                 throw new BaseException($sql, $base);
-            };
+            }
 
         } catch (\Exception $e) {
             self::restoryCharSet($base);
             throw $e;
-        };
+        }
 
         self::restoryCharSet($base);
         return $res;
@@ -238,7 +239,7 @@ class Base
     }
     public static function isEmpty($ds)
     {
-        return ((!self::assign($ds)) || ($ds->num_rows === 0));
+        return ((! self::assign($ds)) || ($ds->num_rows === 0));
     }
     /** Возвращает кол-во записей запроса sql или в ds
      * если задать countFieldName, то будет искать соответсвтвующее поле и выдаст его значение
@@ -263,7 +264,7 @@ class Base
                 $row = self::row_ds($ds);
                 return intval($row[$fields[$FieldNameOrIndex]]);
             } else {
-                $fields = self::fields($ds);
+                $fields           = self::fields($ds);
                 $FieldNameOrIndex = strtoupper(trim($$FieldNameOrIndex));
                 foreach ($fields as $name) {
                     if (
@@ -285,13 +286,13 @@ class Base
     public static function tables(string $base)
     {
         $res = [];
-        $q = 'SHOW TABLES';
-        $ds = self::ds($q, $base);
+        $q   = 'SHOW TABLES';
+        $ds  = self::ds($q, $base);
         while ($row = self::read($ds)) {
             foreach ($row as $field => $table) {
                 array_push($res, $table);
             }
-        };
+        }
         return $res;
     }
     public static function haveField(string $field, string $tableName, string $base)
@@ -303,20 +304,20 @@ class Base
     private static function shorType($type)
     {
         $match = [
-            'int' => 'int',
-            'int(' => 'int',
-            'varchar' => 'string',
-            'text' => 'string',
+            'int'        => 'int',
+            'int('       => 'int',
+            'varchar'    => 'string',
+            'text'       => 'string',
             'mediumtext' => 'string',
-            'longtext' => 'string',
-            'text' => 'string',
-            'float' => 'float',
-            'decimal' => 'float',
-            'double' => 'float',
-            'datetime' => 'date',
-            'timestamp' => 'date',
-            'blob' => 'blob',
-            'longblob' => 'blob',
+            'longtext'   => 'string',
+            'text'       => 'string',
+            'float'      => 'float',
+            'decimal'    => 'float',
+            'double'     => 'float',
+            'datetime'   => 'date',
+            'timestamp'  => 'date',
+            'blob'       => 'blob',
+            'longblob'   => 'blob',
             'mediumblob' => 'blob',
         ];
         foreach ($match as $m => $ret) {
@@ -344,16 +345,16 @@ class Base
             $shortIndex = 'types';
         }
 
-        $db = self::getbase($base);
+        $db   = self::getbase($base);
         $base = $db->alias;
 
-        if (!$refresh && isset(self::$_fieldsInfo[$base][$tableName][$shortIndex])) {
+        if (! $refresh && isset(self::$_fieldsInfo[$base][$tableName][$shortIndex])) {
             return self::$_fieldsInfo[$base][$tableName][$shortIndex];
         }
 
         $out = [];
 
-        $q = 'SHOW COLUMNS FROM `' . $tableName . '`';
+        $q  = 'SHOW COLUMNS FROM `' . $tableName . '`';
         $ds = self::ds($q, $base);
 
         while ($row = self::read($ds)) {
@@ -368,11 +369,11 @@ class Base
 
         }
 
-        if (!isset(self::$_fieldsInfo[$base])) {
+        if (! isset(self::$_fieldsInfo[$base])) {
             self::$_fieldsInfo[$base] = [$tableName => [$shortIndex => null]];
         }
 
-        if (!isset(self::$_fieldsInfo[$base][$tableName])) {
+        if (! isset(self::$_fieldsInfo[$base][$tableName])) {
             self::$_fieldsInfo[$base][$tableName] = [$shortIndex => null];
         }
 
@@ -387,11 +388,11 @@ class Base
     public static function getTypes(string $table, string $base, bool $refresh = false)
     {
 
-        if (!isset(self::$_types[$base])) {
+        if (! isset(self::$_types[$base])) {
             self::$_types[$base] = [];
         }
 
-        if ($refresh || !isset(self::$_types[$base][$table])) {
+        if ($refresh || ! isset(self::$_types[$base][$table])) {
             self::$_types[$base][$table] = self::fieldsInfo($table, $base, 'types');
         }
 
@@ -409,7 +410,7 @@ class Base
             $out = [];
             for ($i = 0; $i < count($ff); $i++) {
                 $item = (array) $ff[$i];
-                $dat = [];
+                $dat  = [];
                 foreach ($short_info as $info) {
                     if (isset($item[$info])) {
                         $dat[$info] = $item[$info];
@@ -479,7 +480,7 @@ class Base
             default:
                 trigger_error("unknown type: $field_type");
                 return 's';
-        };
+        }
     }
 
     public static function fieldTypeToStr($field_type)
@@ -526,7 +527,7 @@ class Base
 
             default:
                 return 'uncknown';
-        };
+        }
     }
 
     /** перемещает указатель на первую запись */
@@ -571,12 +572,12 @@ class Base
     }
     public static function rows_ds($ds, $filter = false): array
     {
-        $out = [];
+        $out     = [];
         $row_num = 0;
         while ($row = self::read($ds)) {
 
             if ($filter) {
-                $row = $filter($row, $row_num);
+                $row      = $filter($row, $row_num);
                 $row_num += 1;
             }
             if ($row) {
@@ -603,15 +604,15 @@ class Base
     public static function value(string $sql, string $base, array $param = [])
     {
         $p = array_merge([
-            'field' => '',
+            'field'   => '',
             'default' => null,
-            'coding' => null,
-            'limit' => true,
+            'coding'  => null,
+            'limit'   => true,
         ], $param);
 
-        $field = $p['field'];
+        $field   = $p['field'];
         $default = $p['default'];
-        $coding = $p['coding'];
+        $coding  = $p['coding'];
 
         try {
 
@@ -621,7 +622,7 @@ class Base
                 }
             }
 
-            $ds = self::ds($sql, $base, $coding);
+            $ds  = self::ds($sql, $base, $coding);
 
             $fields = self::fields($ds);
 
@@ -642,7 +643,7 @@ class Base
             if ($default === null) {
                 throw $e;
             }
-        };
+        }
 
         return $default;
     }
@@ -699,10 +700,10 @@ class Base
     private static function uuidProxy()
     {
 
-        $chrLeft = 97; //a
+        $chrLeft  = 97;  //a
         $chrRight = 102; //f
-        $chr0 = 48;
-        $chr9 = 57;
+        $chr0     = 48;
+        $chr9     = 57;
 
         $is_num = (rand(0, 10) < 7 ? true : false);
 
@@ -770,24 +771,24 @@ class Base
     public static function generate(string $queryType, string $table, array $data, array $param = [])
     {
 
-        $types = isset($param['types']) ? $param['types'] : [];
+        $types  = isset($param['types']) ? $param['types'] : [];
         $bTypes = count($types) > 0;
 
-        $exclude = isset($param['exclude']) ? $param['exclude'] : array();
+        $exclude = isset($param['exclude']) ? $param['exclude'] : [];
         if (gettype($exclude) === 'string') {
             $exclude = explode(';', str_replace(',', ';', $exclude));
         }
 
         $bExclude = count($exclude) > 0;
 
-        $include = isset($param['include']) ? $param['include'] : array();
+        $include = isset($param['include']) ? $param['include'] : [];
         if (gettype($include) === 'string') {
             $include = explode(';', str_replace(',', ';', $include));
         }
 
         $bInclude = count($include) > 0;
 
-        $rename = isset($param['rename']) ? $param['rename'] : array();
+        $rename  = isset($param['rename']) ? $param['rename'] : [];
         $bRename = count($rename) > 0;
 
         $index = isset($param['index']) ? $param['index'] : '';
@@ -805,35 +806,35 @@ class Base
             $where = 'where ' . $where;
         }
 
-        $pref = isset($param['alias']) ? $param['alias'] : array();
+        $pref = isset($param['alias']) ? $param['alias'] : [];
         if (is_string($pref)) {
-            $pref = array($pref);
+            $pref = [$pref];
         }
 
         $bPref = count($pref) > 0;
 
         if (isset($param['refactoring']) && $param['refactoring'] === true) {
             $bRef = true;
-            $DCR = "\n\t";
-            $CR = "\n";
+            $DCR  = "\n\t";
+            $CR   = "\n";
         } else {
             $bRef = false;
-            $DCR = '';
-            $CR = "";
+            $DCR  = '';
+            $CR   = "";
         }
 
-        $insertBlockLeft = '';
+        $insertBlockLeft  = '';
         $insertBlockRight = '';
-        $updateBlock = '';
+        $updateBlock      = '';
 
-        $is_empty = true;
+        $is_empty     = true;
         $whereHaveVar = strpos($where, '::') === false ? false : true;
 
         foreach ($data as $f => $v) {
 
-            $need = true;
-            $field = $f;
-            $value = $v;
+            $need    = true;
+            $field   = $f;
+            $value   = $v;
             $valType = gettype($value);
 
             if (($need) && ($bPref)) {
@@ -862,22 +863,22 @@ class Base
 
             if (($need) && ($bTypes || $valType === 'array')) {
                 if ($valType === 'array') {
-                    $tp = count($value) > 1 ? $value[1] : gettype($value[0]);
+                    $tp    = count($value) > 1 ? $value[1] : gettype($value[0]);
                     $value = self::typePerform($value[0], $tp);
                 } elseif (isset($types[$field]) !== false) {
-                    $tp = $types[$field];
+                    $tp    = $types[$field];
                     $value = self::typePerform($value, $tp);
                 }
             }
 
             if ($whereHaveVar) {
                 $whereValue = $value;
-                if (!(($need) && ($bTypes || $valType === 'array'))) {
+                if (! (($need) && ($bTypes || $valType === 'array'))) {
                     if ($valType === 'array') {
-                        $tp = count($value) > 1 ? $value[1] : gettype($value[0]);
+                        $tp         = count($value) > 1 ? $value[1] : gettype($value[0]);
                         $whereValue = self::typePerform($value[0], $tp);
                     } elseif (isset($types[$field]) !== false) {
-                        $tp = $types[$field];
+                        $tp         = $types[$field];
                         $whereValue = self::typePerform($value, $tp);
                     }
                 }
@@ -889,11 +890,11 @@ class Base
 
                 $tab = '';
                 if ($bRef) {
-                    $sl = strlen($field) + 2 + ($queryType !== 'insert' ? 1 : 0);
+                    $sl  = strlen($field) + 2 + ($queryType !== 'insert' ? 1 : 0);
                     $tab = ($sl < 8 ? "\t\t" : ($sl < 17 ? "\t" : ""));
-                };
+                }
 
-                $updateBlock .= ($updateBlock !== '' ? ',' : '') . $DCR . "`$field`" . '=' . $tab . $value;
+                $updateBlock     .= ($updateBlock !== '' ? ',' : '') . $DCR . "`$field`" . '=' . $tab . $value;
                 $insertBlockLeft .= ($insertBlockLeft !== '' ? ',' : '') . $DCR . "`$field`";
                 if (($queryType === 'insert') || ($queryType === 'insertOnDuplicate')) {
                     if ($bRef) {
@@ -925,40 +926,40 @@ class Base
     public static function fieldsToSQL(array $param): string
     {
 
-        $exclude = isset($param['exclude']) ? $param['exclude'] : array();
+        $exclude = isset($param['exclude']) ? $param['exclude'] : [];
         if (gettype($exclude) === 'string') {
             $exclude = explode(';', str_replace(',', ';', $exclude));
         }
 
         $bExclude = count($exclude) > 0;
 
-        $include = isset($param['include']) ? $param['include'] : array();
+        $include = isset($param['include']) ? $param['include'] : [];
         if (gettype($include) === 'string') {
             $include = explode(';', str_replace(',', ';', $include));
         }
 
         $bInclude = count($include) > 0;
 
-        $pref = isset($param['alias']) ? $param['alias'] : array();
+        $pref  = isset($param['alias']) ? $param['alias'] : [];
         $bPref = count($pref) > 0;
 
-        $types = isset($param['types']) ? $param['types'] : array();
+        $types  = isset($param['types']) ? $param['types'] : [];
         $bTypes = count($types) > 0;
 
         if ($param['refactoring'] === true) {
             $DCR = "\n\t";
-            $CR = "\n";
+            $CR  = "\n";
         } else {
             $DCR = '';
-            $CR = "";
+            $CR  = "";
         }
-        $fields = array();
+        $fields = [];
         if ($bTypes) {
             $_f = array_keys($types);
             //_LOG('['.print_r($include,true).']',__FILE__,__LINE__);
 
             for ($i = 0; $i < count($_f); $i++) {
-                $need = true;
+                $need  = true;
                 $field = $_f[$i];
                 //_LOG("$field",__FILE__,__LINE__);
 
@@ -980,7 +981,7 @@ class Base
         } else if ($bInclude) {
             $_f = $include;
             for ($i = 0; $i < count($_f); $i++) {
-                $need = true;
+                $need  = true;
                 $field = $_f[$i];
 
                 if ($bExclude) {
@@ -1015,8 +1016,8 @@ class Base
 
     public static function esc(string $string): string
     {
-        $from = array('"');
-        $to = array('\"');
+        $from = ['"'];
+        $to   = ['\"'];
         return str_replace($from, $to, $string);
     }
     /** заменяет параметры типа :FIELDNAME в $sql , на их значение value из $FeildNameValue=['FIELDNAME'=>value]
@@ -1032,20 +1033,20 @@ class Base
         self::_haveKeys($sql, $fields);
         uksort($FieldNameValue, function ($a, $b) {return strlen($a) < strlen($b);});
         $types = $param['types'];
-        $from = [];
-        $to = [];
+        $from  = [];
+        $to    = [];
         foreach ($FieldNameValue as $name => $value) {
             $type = 'int';
             if (gettype($value) === 'array') {
-                $type = $value[1];
+                $type  = $value[1];
                 $value = $value[0];
             } elseif (isset($types[$name])) {
                 $type = $types[$name];
-            };
+            }
 
-            $value = self::typePerform($value, $type);
+            $value  = self::typePerform($value, $type);
             $from[] = ':' . $name;
-            $to[] = $value;
+            $to[]   = $value;
         }
         return str_replace($from, $to, $sql);
 
@@ -1056,9 +1057,9 @@ class Base
     public static function update(string $base, string $tableName, array $data, string $where, $coding = null): bool
     {
 
-        $types = self::getTypes($tableName, $base);
+        $types   = self::getTypes($tableName, $base);
         $include = array_keys($types);
-        $q = self::generate('update', $tableName, $data, ['types' => $types, 'where' => $where, 'include' => $include]);
+        $q       = self::generate('update', $tableName, $data, ['types' => $types, 'where' => $where, 'include' => $include]);
         Base::query($q, $base, $coding);
         return true;
 
@@ -1112,10 +1113,10 @@ class Base
     {
         $out = [];
         // поиск первой строки
-        $q = $sql . ' where ' . $start;
+        $q  = $sql . ' where ' . $start;
         $ds = self::ds($q, $base, $coding);
 
-        if (!self::isEmpty($ds)) {
+        if (! self::isEmpty($ds)) {
 
             $out[] = self::read($ds);
 
@@ -1123,22 +1124,22 @@ class Base
             $fields = self::fields($ds, true);
             usort($fields, function ($a, $b) {
                 return strlen($a) < strlen($b);
-            }); // уопрядочим по убыванию длины имени
+            });                                                                             // уопрядочим по убыванию длины имени
             $priorFields = array_map(function ($item) {return 'prior.' . $item;}, $fields); // список полей к замене
-            // шаблон для поиска след уровня
+                                                                                            // шаблон для поиска след уровня
             $templ = $sql . ' where ' . $prior;
 
             $childs = self::_connect_by_prior($out[0], $templ, $fields, $priorFields, $base, $coding);
-            $out = array_merge($out, $childs);
+            $out    = array_merge($out, $childs);
         }
 
         return $out;
     }
     private static function _connect_by_prior($current, $templ, array $fields, array $priorFields, string $base, string $coding): array
     {
-        $out = [];
+        $out    = [];
         $values = array_map(function ($name) use ($current) {return $current[$name];}, $fields);
-        $q = str_replace($priorFields, $values, $templ);
+        $q  = str_replace($priorFields, $values, $templ);
         $ds = self::ds($q, $base, $coding);
         while ($row = self::read($ds)) {
             $out[] = $row;
@@ -1158,7 +1159,7 @@ class Base
 
         if (self::$stat_enable) {
             self::stat_query_count($template);
-        };
+        }
 
         $res = $db->prepare($template);
         if ($res === false) {
@@ -1189,7 +1190,7 @@ class Base
             }
 
             $prepare->bind_param($preparing['format'], ...$preparing['values']);
-            if (!$prepare->execute()) {
+            if (! $prepare->execute()) {
                 throw new BaseException('mysqli::execute = false');
             }
 
@@ -1200,7 +1201,7 @@ class Base
 
             self::charSet($base, $charSet);
             throw $e;
-        };
+        }
 
     }
 
@@ -1262,7 +1263,7 @@ class Base
         $values = [];
         foreach ($vars as $var) {
             $name = mb_substr($var, 1);
-            if (!isset($FieldNameValue[$name])) {
+            if (! isset($FieldNameValue[$name])) {
                 throw new \Exception(" not exists $name in FieldNameValue");
             }
 
@@ -1275,11 +1276,11 @@ class Base
 
             if ($type === false) {
                 if (gettype($value) === 'array') {
-                    $vt = $value[1];
-                    $type = self::_prepFormat($vt);
+                    $vt    = $value[1];
+                    $type  = self::_prepFormat($vt);
                     $value = $value[0];
                 } else {
-                    if (!is_string($value)) {
+                    if (! is_string($value)) {
                         if (is_numeric($value)) {
                             if (strpos($value, '.') === false) {
                                 $type = 'i';
@@ -1296,7 +1297,7 @@ class Base
                 $type = 's';
             }
 
-            $format .= $type;
+            $format   .= $type;
             $values[] = $value;
 
         }
@@ -1313,22 +1314,22 @@ class Base
     public static function cloneRecord(string $tableName, string $where, string $base, array $params = [])
     {
         $params = array_merge([
-            'include' => [], // [field,field] // включаемые поля для копирования ( если ничего не задать беруться все)
-            'exclude' => [], // [field,field] // исключаемые поля из списка включаемых
-            'change' => [], //[field=>value,...] // поля, которые будут заменены
-            'coding' => null, // кодировка
+            'include'   => [],     // [field,field] // включаемые поля для копирования ( если ничего не задать беруться все)
+            'exclude'   => [],     // [field,field] // исключаемые поля из списка включаемых
+            'change'    => [],     //[field=>value,...] // поля, которые будут заменены
+            'coding'    => null,   // кодировка
             'UUID-NAME' => 'UUID', // имя уникального поля для начальной идентификации
-            'UUID-SIZE' => 32, // размер поля начальной идентификации
-            'return' => '*', // список возвращаемых полей (будет возвращен, если существует поле UUID-NAME)
+            'UUID-SIZE' => 32,     // размер поля начальной идентификации
+            'return'    => '*',    // список возвращаемых полей (будет возвращен, если существует поле UUID-NAME)
         ], $params);
 
         $types = self::fieldsInfo($tableName, $base, 'types');
 
         //$all = self::fieldsInfo($tableName, $base, true);
-        $types = self::fieldsInfo($tableName, $base, 'types');
+        $types   = self::fieldsInfo($tableName, $base, 'types');
         $include = (gettype($params['include']) !== 'array' || count($params['include']) === 0) ? array_keys($types) : $params['include'];
         $exclude = (gettype($params['exclude']) !== 'array') ? [] : $params['exclude'];
-        $fields = [];
+        $fields  = [];
 
         $have_uuid = (isset($types[$params['UUID-NAME']]) !== false && $params['UUID-NAME']);
         if ($have_uuid && array_search($params['UUID-NAME'], $include) === false) {
@@ -1345,13 +1346,13 @@ class Base
         $select = $insert;
 
         if ($have_uuid) {
-            $uuid = self::uuid($params['UUID-SIZE']);
+            $uuid   = self::uuid($params['UUID-SIZE']);
             $select = str_replace('`' . $params['UUID-NAME'] . '`', '"' . $uuid . '"', $select);
         }
 
-        if (!empty($params['change'])) {
+        if (! empty($params['change'])) {
             foreach ($params['change'] as $name => $val) {
-                $val = self::typePerform($val, $types[$name]);
+                $val    = self::typePerform($val, $types[$name]);
                 $select = str_replace('`' . $name . '`', $val, $select);
             }
         }
@@ -1363,7 +1364,7 @@ class Base
         if ($have_uuid) {
 
             $re = $params['return'];
-            $q = 'select ' . (gettype($re) === 'array' ? implode(',', $re) : $re) . ' from `' . $tableName . '` where `' . $params['UUID-NAME'] . '` = "' . $uuid . '"';
+            $q  = 'select ' . (gettype($re) === 'array' ? implode(',', $re) : $re) . ' from `' . $tableName . '` where `' . $params['UUID-NAME'] . '` = "' . $uuid . '"';
 
             return Base::row($q, $base, $params['coding']);
 
@@ -1375,15 +1376,15 @@ class Base
     {
         if (strpos(strtoupper($sql), 'LIMIT ') === false) {
             $sql = $sql . ' limit 1';
-        };
+        }
         $ds = self::ds($sql, $base);
         return $ds && $ds->num_rows > 0;
     }
     /** вкл/выкл ркежим записи статистики */
     public static function stat_enable($set = null): bool
     {
-        if (!is_null($set)) {
-            self::$stat_enable = !!$set;
+        if (! is_null($set)) {
+            self::$stat_enable = ! ! $set;
         }
         return self::$stat_enable;
     }
@@ -1399,10 +1400,10 @@ class Base
     }
     private static function stat_query_count(string $query)
     {
-        $upper = strtoupper(trim($query));
+        $upper    = strtoupper(trim($query));
         $commands = ['SELECT', 'INSERT', 'UPDATE', 'CREATE', 'DROP', 'ALTER', 'SHOW', 'USE', 'SECRIBE', 'DELETE'];
-        $max = -1;
-        $msg = false;
+        $max      = -1;
+        $msg      = false;
         foreach ($commands as $com) {
             $pos = strpos($upper, $com);
             if ($pos !== false) {
@@ -1416,12 +1417,12 @@ class Base
                     }
                 }
             }
-        };
+        }
         if ($msg === 'SELECT') {
             $re = '/SELECT[\s\S]+FROM\s+(\S+)/m';
             preg_match_all($re, $upper, $matches, PREG_SET_ORDER, 0);
             $msg = 'SELECT ' . $matches[0][1];
-        };
+        }
         self::stat_count($msg ? $msg : trim(substr(trim($query), 0, 10)));
 
     }
@@ -1444,7 +1445,7 @@ class Base
     public static function show_status(string $base, array $vars = []): array
     {
 
-        $names = empty($vars) ? ['Aborted_connects', 'Threads_connected', 'Max_used_connections'] : $vars;
+        $names  = empty($vars) ? ['Aborted_connects', 'Threads_connected', 'Max_used_connections'] : $vars;
         $fields = array_map(function ($item) {return "'$item'";}, $names);
         $q = "show status where Variable_name in (" . implode(',', $fields) . ");";
 
@@ -1459,7 +1460,7 @@ class Base
     public static function show_variables(string $base, array $vars = []): array
     {
 
-        $names = empty($vars) ? ['max_user_connections'] : $vars;
+        $names  = empty($vars) ? ['max_user_connections'] : $vars;
         $fields = array_map(function ($item) {return "'$item'";}, $names);
         $q = "show variables where Variable_name in (" . implode(',', $fields) . ");";
 
@@ -1472,4 +1473,4 @@ class Base
 
     }
 
-};
+}
