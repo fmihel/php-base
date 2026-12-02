@@ -3,6 +3,7 @@ namespace fmihel\base;
 
 use fmihel\base\exceptions\MethodIsNotDefined;
 
+/** абстрактный класс с методами к реализации */
 class BaseCommon
 {
     const EXCEPTION = '-exception-';
@@ -13,32 +14,35 @@ class BaseCommon
     ];
     protected static $db = []; // 
 
-    /** сохранение данных для подключения к базе в $db */
+    /** сохранение данных в $db , для подключения к базе в методе connection*/
     public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = []): bool
     {
         if (! isset(self::$db[$alias])) {
 
-            $db[$alias] = [
-                'server'    => $server,
-                'user'      => $user,
-                'pass'      => $pass,
-                'baseName'  => $baseName,
-                'alias'     => $alias,
-                'connected' => false,
-                'db'        => null,
-                'default'   => [
+            self::$db[$alias] = [
+                'server'      => $server,
+                'user'        => $user,
+                'pass'        => $pass,
+                'baseName'    => $baseName,
+                'alias'       => $alias,
+                'connected'   => false,
+                'db'          => null,
+                'charset'     => null,
+                'transaction' => 0,
+                'default'     => array_merge([
                     'default' => self::EXCEPTION,
                     'coding'  => 'utf8',
-                    ...$default,
-                ],
+                ], $default),
             ];
         }
+
+        return isset(self::$db[$alias]);
     }
 
     /** признак что подключились */
     public static function connected(string $alias): bool
     {
-        return self::$db['alias']['connected'] ?? false;
+        return self::$db[$alias]['connected'] ?? false;
     }
 
     /** отключаемся от базы */
@@ -94,7 +98,7 @@ class BaseCommon
         throw new MethodIsNotDefined(__METHOD__);
     }
 
-    /** создает транзакцию  */
+    /** создает транзакцию  (использует счетчик из $db для контроля создана транзакция или нет ) */
     public static function startTransaction(string $alias)
     {
         throw new MethodIsNotDefined(__METHOD__);
@@ -149,6 +153,14 @@ class BaseCommon
 
     /** выполняет подготовленный с помощью prepare запрос */
     public static function execute($stmt)
+    {
+        throw new MethodIsNotDefined(__METHOD__);
+    }
+
+    /** устанавливает кодировку базе
+     *  если coding = null то просто возвращает текущую
+     */
+    public static function charSet(string $alias, $coding = null)
     {
 
     }
