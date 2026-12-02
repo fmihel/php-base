@@ -9,6 +9,10 @@
             "email": "fmihel76@gmail.com"
         }
     ],
+    "require": {
+        "php": ">=7.4",
+        "ext-mysqli": "*"
+    },
     "require-dev": {
         "phpunit/phpunit": "^8.5",
         "fmihel/console-log": "^1.1"

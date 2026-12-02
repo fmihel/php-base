@@ -1,73 +1,65 @@
 <?php
 namespace fmihel\base;
 
-use fmihel\base\exceptions\MethodIsNotDefined;
+use fmihel\base\exceptions\ParamNotDefined;
 
 /** абстрактный класс с методами к реализации */
-class BaseCommon
+abstract class BaseCommon
 {
     const EXCEPTION = '-exception-';
 
-    // некотороые общии для всех методов значения поумолчанию
+    // некотороые общии для всех методов значения по умолчанию
     public static $default = [
         'coding' => 'utf8',
+        //'field'=>string
+        //'filter'=>function
+        //'default'=>any
     ];
-    protected static $db = []; // 
+    protected static $connections = []; // 
 
-    /** сохранение данных в $db , для подключения к базе в методе connection*/
-    public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = []): bool
+    /** сохранение данных в $connections , для подключения к базе в методе connection*/
+    public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
     {
-        if (! isset(self::$db[$alias])) {
+        if (! isset(static::$connections[$alias])) {
 
-            self::$db[$alias] = [
+            static::$connections[$alias] = [
                 'server'      => $server,
                 'user'        => $user,
                 'pass'        => $pass,
                 'baseName'    => $baseName,
                 'alias'       => $alias,
-                'connected'   => false,
                 'db'          => null,
                 'charset'     => null,
                 'transaction' => 0,
+                'port'        => null,
+                'socket'      => null,
                 'default'     => array_merge([
                     'default' => self::EXCEPTION,
                     'coding'  => 'utf8',
                 ], $default),
             ];
         }
-
-        return isset(self::$db[$alias]);
     }
 
     /** признак что подключились */
     public static function connected(string $alias): bool
     {
-        return self::$db[$alias]['connected'] ?? false;
+        return ! ! (static::$connections[$alias]['db'] ?? null);
     }
 
     /** отключаемся от базы */
-    public static function disconnect(string $alias)
-    {
-        // if (self::connected($alias)) {
-        //     $db['alias']['connected'] = false;
-        // }
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function disconnect(string $alias);
 
     /** реальное подключение, этот метод будет вызываться в начале каждого пользовательского метода
      *  query,ds, value,startTransaction... проверять подключение и соотвесвенно подключать к базе
      *  если подключение неуспешно выбрасывает BaseNotConnect
      */
-    protected static function connection(string $alias)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract protected static function connection(string $alias);
 
-    /** выполнение простого запроса к базе */
-    public static function query(string $sql, string $alias, array $param = [])
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    /** выполнение простого запроса к базе (без шаблонов)
+     *  при
+     */
+    abstract public static function query(string $sql, string $alias, array $param = []);
 
     /** должен вернуть низкоуровневый объект DataSet для доступа к строкам результата запроса,
      * которые в последствии читаем методом read($ds) для организации перебора строк:
@@ -75,54 +67,34 @@ class BaseCommon
      * ...
      * }
      * */
-    public static function ds(string $sql, string $alias, array $param = [])
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function ds(string $sql, string $alias, array $param = []);
+
     /** читает строку из $ds */
-    public static function read($ds)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function read($ds);
+
     /** перемещает указатель в $ds на первую строку*/
-    public static function first($ds)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function first($ds);
 
-    /** возвращает щначение первого поля из запроса, или того, которое указано в param['field']
-     *  если указано param[']
+    /** возвращает значение первого поля из запроса, или того, которое указано в param['field']
+     *  если указано param['defau']
      */
-    public static function value(string $sql, string $alias, array $param = [])
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function value(string $sql, string $alias, array $param = []);
 
-    /** создает транзакцию  (использует счетчик из $db для контроля создана транзакция или нет ) */
-    public static function startTransaction(string $alias)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    /** создает транзакцию  (использует счетчик из $connections для контроля создана транзакция или нет ) */
+    abstract public static function startTransaction(string $alias);
+
     /** подтверждает транзакцию  */
-    public static function commit(string $alias)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function commit(string $alias);
+
     /** откат транзакции */
-    public static function rollback(string $alias)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function rollback(string $alias);
 
     /** возвращает первую строку запроса,
      * если результат пустой или ошибочный то возварщае $param['default]
      * если $param['default'] не задан или $param['default'] = self::EXCEPTION
      * бросает BaseException
      * */
-    public static function row(string $sql, string $alias, $param = [])
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function row(string $sql, string $alias, array $param = []);
 
     /** возвращает набор строк результата запроса
      * если результат пустой или ошибочный то возварщае $param['default], обычно []
@@ -131,10 +103,7 @@ class BaseCommon
      * $param['filter'] может содержать ф-цию, для фильтрации как значеий в строках так и самих строк
      * (должна возвращать отформатированную строку либо ничего, тогда строка не пойдет в результат)
      */
-    public static function rows(string $sql, string $alias, $param = []): array
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function rows(string $sql, string $alias, array $param = []): array;
 
     /** возвращает  объект для выполнения в execute
      * $templateOrStmt - шаблон-запрос или уже ранее подготовленный объект $stmt
@@ -143,26 +112,35 @@ class BaseCommon
      * Или с использованием именованых переменных
      * insert into users (name,age) values (?name,?age)
      *
-     * MeanValue - [ FieldName1=>Value1 , ... ] хеш массив Поле-Значение, по которому будет встроены
-     * параметры, определение типа i,s,b,.. автоматически
+     * MeanValue - [ FieldName1=>Value1 , ... ] именованный хеш массив Поле-Значение,
+     * по которому будут встроены параметры, определение типа i,s,b,.. автоматически.
+     * Порядок подстановки фиксируется при первом prepare и используется далее в execute.
      */
-    public static function prepare($templateOrStmt, array $MeanValue, array $params = [])
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    abstract public static function prepare($templateOrStmt, array $MeanValue, string $alias, array $param = []);
 
-    /** выполняет подготовленный с помощью prepare запрос */
-    public static function execute($stmt)
-    {
-        throw new MethodIsNotDefined(__METHOD__);
-    }
+    /** выполняет подготовленный с помощью prepare запрос
+     *  $MeanValue - именованный массив новых значений для перепривязки (необязательно),
+     *  порядок подстановки берётся из первого вызова prepare
+     */
+    abstract public static function execute($stmt, array $MeanValue = []);
 
     /** устанавливает кодировку базе
      *  если coding = null то просто возвращает текущую
      */
-    public static function charSet(string $alias, $coding = null)
+    abstract public static function charSet(string $alias, $coding = null): string;
+
+    /** вычисляет значение поумолчанию любого метода, который использует $param*/
+    public static function option(string $key, array $param, string $alias)
     {
-
+        if (array_key_exists($key, $param)) {
+            return $param[$key];
+        }
+        if (array_key_exists($key, static::$connections[$alias]['default'])) {
+            return static::$connections[$alias]['default'][$key];
+        }
+        if (array_key_exists($key, static::$default[$key])) {
+            return static::$default[$key];
+        }
+        throw new ParamNotDefined($key);
     }
-
 }
