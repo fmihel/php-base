@@ -435,7 +435,7 @@ class Base extends BaseCommon
     {
         try {
             static::$lastError = null;
-            return static::query($sql, $alias, [ ...$param, 'default' => static::EXCEPTION]);
+            return static::query($sql, $alias, array_merge($param, ['default' => static::EXCEPTION]));
         } catch (BaseException $e) {
             static::$lastError = $e;
             return false;

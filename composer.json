@@ -14,9 +14,9 @@
         "ext-mysqli": "*"
     },
     "require-dev": {
-        "phpunit/phpunit": "^8.5",
+        "phpunit/phpunit": "^9.5",
         "fmihel/console-log": "^1.1"
-    },    
+    },
     "autoload": {
         "psr-4": {
             "fmihel\\base\\": "source"
@@ -28,7 +28,7 @@
         }
     },
     "scripts": {
-        "test": "phpunit --bootstrap vendor/autoload.php tests",
-        "testdox": "phpunit --testdox tests"
-
-    }}
+        "test": "phpunit",
+        "testdox": "phpunit --testdox"
+    }
+}
