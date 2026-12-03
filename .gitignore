@@ -5,3 +5,4 @@ tests/data/configBase.php
 .phpunit.result.cache
 .phpunit.cache/
 build/
+/examples/config.php
