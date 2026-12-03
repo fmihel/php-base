@@ -38,10 +38,6 @@ class Base extends BaseCommon
             throw new BaseNotConnect($alias);
         }
 
-        // отключаем автоматический выброс mysqli_sql_exception,
-        // ошибки обрабатываем самостоятельно (return false / mysqli_error)
-        mysqli_report(MYSQLI_REPORT_OFF);
-
         $conn = &static::$connections[$alias];
 
         $db = mysqli_init();
@@ -90,21 +86,20 @@ class Base extends BaseCommon
      */
     public static function charSet(string $alias, $coding = null): string
     {
-        static::connection($alias);
+        return (string) static::invoke(function () use ($coding, $alias) {
+            $conn = &static::$connections[$alias];
 
-        $conn = &static::$connections[$alias];
+            if ($coding === null) {
+                return $conn['charset'] ?? static::option('coding', [], $alias);
+            }
 
-        if ($coding === null) {
-            return $conn['charset'] ?? static::option('coding', [], $alias);
-        }
+            if (@mysqli_set_charset($conn['db'], $coding) === false) {
+                throw new BaseException(mysqli_error($conn['db']), $alias);
+            }
+            $conn['charset'] = $coding;
 
-        if (@mysqli_set_charset($conn['db'], $coding) === false) {
-            throw new BaseException(mysqli_error($conn['db']), $alias);
-        }
+        }, $alias);
 
-        $conn['charset'] = $coding;
-
-        return (string) $coding;
     }
 
     // =========================================================================
@@ -118,17 +113,18 @@ class Base extends BaseCommon
      */
     public static function query(string $sql, string $alias, array $param = [])
     {
-        static::connection($alias);
+        return static::invoke(function () use ($sql, $alias) {
 
-        $db = static::$connections[$alias]['db'];
+            $db = static::$connections[$alias]['db'];
 
-        $result = @mysqli_query($db, $sql);
+            $result = @mysqli_query($db, $sql);
 
-        if ($result === false) {
-            throw new BaseException(mysqli_error($db), $alias);
-        }
+            if ($result === false) {
+                throw new BaseException(mysqli_error($db), $alias);
+            }
 
-        return $result;
+            return $result;
+        }, $alias);
     }
 
     /**
@@ -264,50 +260,64 @@ class Base extends BaseCommon
      */
     public static function startTransaction(string $alias)
     {
-        static::connection($alias);
+        static::invoke(function () use ($alias) {
+            $conn = &static::$connections[$alias];
 
-        $conn = &static::$connections[$alias];
+            if ($conn['transaction'] == 0) {
 
-        if ($conn['transaction'] == 0) {
-            if (@mysqli_query($conn['db'], 'START TRANSACTION') === false) {
-                throw new BaseException(mysqli_error($conn['db']), $alias);
+                if (@mysqli_begin_transaction($conn['db']) === false) {
+                    throw new BaseException(mysqli_error($conn['db']), $alias);
+                }
+                // if (@mysqli_query($conn['db'], 'START TRANSACTION') === false) {
+                //     throw new BaseException(mysqli_error($conn['db']), $alias);
+                // }
             }
-        }
+            $conn['transaction']++;
+        }, $alias);
 
-        $conn['transaction']++;
     }
 
     /** Подтверждает транзакцию (COMMIT выполняется при обнулении счётчика) */
     public static function commit(string $alias)
     {
-        static::connection($alias);
+        static::invoke(function () use ($alias) {
+            $conn = &static::$connections[$alias];
 
-        $conn = &static::$connections[$alias];
+            if ($conn['transaction'] > 0) {
+                $conn['transaction']--;
 
-        if ($conn['transaction'] > 0) {
-            $conn['transaction']--;
+                if ($conn['transaction'] == 0) {
 
-            if ($conn['transaction'] == 0) {
-                if (@mysqli_query($conn['db'], 'COMMIT') === false) {
-                    throw new BaseException(mysqli_error($conn['db']), $alias);
+                    if (@mysqli_commit($conn['db']) === false) {
+                        throw new BaseException(mysqli_error($conn['db']), $alias);
+                    }
+                    // if (@mysqli_query($conn['db'], 'COMMIT') === false) {
+                    //     throw new BaseException(mysqli_error($conn['db']), $alias);
+                    // }
                 }
             }
-        }
+        }, $alias);
+
     }
 
     /** Откатывает транзакцию целиком и сбрасывает счётчик */
     public static function rollback(string $alias)
     {
-        static::connection($alias);
+        static::invoke(function () use ($alias) {
+            $conn = &static::$connections[$alias];
 
-        $conn = &static::$connections[$alias];
+            if ($conn['transaction'] > 0) {
+                $conn['transaction'] = 0;
 
-        if ($conn['transaction'] > 0) {
-            $conn['transaction'] = 0;
-            if (@mysqli_query($conn['db'], 'ROLLBACK') === false) {
-                throw new BaseException(mysqli_error($conn['db']), $alias);
+                if (@mysqli_rollback($conn['db']) === false) {
+                    throw new BaseException(mysqli_error($conn['db']), $alias);
+                }
+                // if (@mysqli_query($conn['db'], 'ROLLBACK') === false) {
+                //     throw new BaseException(mysqli_error($conn['db']), $alias);
+                // }
             }
-        }
+        }, $alias);
+
     }
 
     // =========================================================================
@@ -345,17 +355,19 @@ class Base extends BaseCommon
             return $templateOrStmt->bind($MeanValue);
         }
 
-        static::connection($alias);
-
-        $db = static::$connections[$alias]['db'];
-
         $order = [];
         $sql   = static::inject($templateOrStmt, $MeanValue, $order);
 
-        $stmt = @mysqli_prepare($db, $sql);
-        if ($stmt === false) {
-            throw new BaseException(mysqli_error($db), $alias);
-        }
+        $stmt = static::invoke(function () use ($sql, $alias) {
+            $db = static::$connections[$alias]['db'];
+
+            $stmt = @mysqli_prepare($db, $sql);
+            if ($stmt === false) {
+                throw new BaseException(mysqli_error($db), $alias);
+            }
+
+            return $stmt;
+        }, $alias);
 
         return (new PreparedStatement($stmt, $alias))->bind($MeanValue, $order);
     }
@@ -381,15 +393,49 @@ class Base extends BaseCommon
     // =========================================================================
 
     /**
+     * Функциональная обёртка для выполнения логики методов, зависящих от mysqli.
+     *
+     * На время выполнения $method временно отключает автоматический выброс
+     * исключений mysqli (mysqli_report) и восстанавливает прежний режим
+     * (report_mode) после завершения. Возвращает результат $method.
+     *
+     * $method вызывается без аргументов; необходимые данные передаются
+     * через use (...).
+     *
+     * @param  callable $method
+     * @return mixed
+     */
+    public static function invoke($method, $alias)
+    {
+        $driver       = new \mysqli_driver();
+        $previousMode = $driver->report_mode;
+
+        if ($previousMode !== MYSQLI_REPORT_OFF) {
+            mysqli_report(MYSQLI_REPORT_OFF);
+        }
+
+        static::connection($alias);
+
+        try {
+            return $method();
+        } finally {
+
+            if ($previousMode !== MYSQLI_REPORT_OFF) {
+                mysqli_report($previousMode);
+            }
+        }
+    }
+
+    /**
      * Безопасный query для методов с поддержкой default:
      * при ошибке SQL возвращает false (перехватывая BaseException),
      * чтобы вызвавший метод применил $param['default'].
      */
-    protected static function tryQuery(string $sql, string $alias, array $param)
+    public static function tryQuery(string $sql, string $alias, array $param)
     {
         try {
             static::$lastError = null;
-            return static::query($sql, $alias, $param);
+            return static::query($sql, $alias, [ ...$param, 'default' => static::EXCEPTION]);
         } catch (BaseException $e) {
             static::$lastError = $e;
             return false;
@@ -400,7 +446,7 @@ class Base extends BaseCommon
      * Разрешает значение по умолчанию для пустого/ошибочного результата.
      * Если default не задан или равен self::EXCEPTION — бросает BaseException.
      */
-    protected static function onNoResult(array $param, string $alias)
+    public static function onNoResult(array $param, string $alias)
     {
         $default = static::option('default', $param, $alias);
 
@@ -424,7 +470,7 @@ class Base extends BaseCommon
      * привязаны к позиционным плейсхолдерам и используется дальше при
      * каждом execute().
      */
-    protected static function inject(string $template, array $MeanValue, array &$order): string
+    public static function inject(string $template, array $MeanValue, array &$order): string
     {
         $order = [];
 

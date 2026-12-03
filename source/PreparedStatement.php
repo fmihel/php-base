@@ -104,19 +104,46 @@ class PreparedStatement
             $this->bindParam();
         }
 
-        if (@mysqli_stmt_execute($this->stmt) === false) {
-            throw new BaseException(mysqli_stmt_error($this->stmt), $this->alias);
-        }
+        return self::invoke(function () {
+            if (@mysqli_stmt_execute($this->stmt) === false) {
+                throw new BaseException(mysqli_stmt_error($this->stmt), $this->alias);
+            }
 
-        $result = @mysqli_stmt_get_result($this->stmt);
+            $result = @mysqli_stmt_get_result($this->stmt);
 
-        return $result instanceof \mysqli_result ? $result : true;
+            return $result instanceof \mysqli_result ? $result : true;
+        });
     }
 
     /** Закрывает подготовленный запрос */
     public function close(): void
     {
-        @mysqli_stmt_close($this->stmt);
+        self::invoke(function () {
+            @mysqli_stmt_close($this->stmt);
+        });
+    }
+
+    /**
+     * Функциональная обёртка для выполнения логики, зависящей от mysqli.
+     *
+     * На время выполнения $method временно отключает автоматический выброс
+     * исключений mysqli (mysqli_report) и восстанавливает прежний режим
+     * (report_mode) после завершения. Возвращает результат $method.
+     *
+     * @param  callable $method
+     * @return mixed
+     */
+    private static function invoke($method)
+    {
+        $driver       = new \mysqli_driver();
+        $previousMode = $driver->report_mode;
+
+        mysqli_report(MYSQLI_REPORT_OFF);
+        try {
+            return $method();
+        } finally {
+            mysqli_report($previousMode);
+        }
     }
 
     /**
@@ -135,7 +162,9 @@ class PreparedStatement
             $refs[$i] = &$this->values[$i];
         }
 
-        @mysqli_stmt_bind_param($this->stmt, $this->types, ...$refs);
+        self::invoke(function () use ($refs) {
+            @mysqli_stmt_bind_param($this->stmt, $this->types, ...$refs);
+        });
     }
 
     /** Автоматическое определение типов bind-параметров */

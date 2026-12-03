@@ -1,4 +1,7 @@
 <?php
+/**
+ * несколько вариантов результата поумолчани, на случай ошибок или несуществующего результата
+ */
 
 use fmihel\base\Base;
 use fmihel\console;
@@ -13,7 +16,7 @@ try {
     console::log($row);
 
 } catch (\Exception $e) {
-    console::log('default generate exception');
+    console::log('exception');
 }
 
 try {
@@ -25,9 +28,10 @@ try {
 }
 
 try {
-    $rows = Base::rows('select * from `users` where ID_USER = 5', 'test');
+    // error in syntax
+    $rows = Base::rows('selecSSt * from `users` where ID_USER = 5', 'test');
     console::log($rows);
 
 } catch (\Exception $e) {
-    console::error($e);
+    console::log('exception ');
 }

@@ -1,5 +1,7 @@
 <?php
-
+/**
+ * простой пример , быстрвый стврт
+ */
 use fmihel\base\Base;
 use fmihel\console;
 
