@@ -21,6 +21,9 @@ class Base extends BaseCommon
     /** последняя перехваченная ошибка (для методов с $param['default']) */
     protected static $lastError = null;
 
+    /** кэш структуры таблиц: [alias.'|'.table => full-массив из SHOW COLUMNS] */
+    protected static $fieldsCache = [];
+
     // =========================================================================
     // Подключение / отключение
     // =========================================================================
@@ -79,6 +82,13 @@ class Base extends BaseCommon
             static::$connections[$alias]['db']          = null;
             static::$connections[$alias]['charset']     = null;
             static::$connections[$alias]['transaction'] = 0;
+        }
+
+        // сбрасываем кэш структуры таблиц для этого соединения
+        foreach (array_keys(static::$fieldsCache) as $key) {
+            if (strpos($key, $alias . '|') === 0) {
+                unset(static::$fieldsCache[$key]);
+            }
         }
     }
 
@@ -413,6 +423,69 @@ class Base extends BaseCommon
         }
 
         return $stmt->execute($MeanValue);
+    }
+
+    // =========================================================================
+    // Информация о структуре таблиц
+    // =========================================================================
+
+    /**
+     * Возвращает информацию о полях таблицы $table.
+     *
+     * Данные берутся запросом `SHOW COLUMNS FROM `$table`` и кэшируются
+     * на уровне соединения $alias: повторный вызов без $refresh = true
+     * не обращается к базе. Кэш сбрасывается при disconnect().
+     *
+     * $infoType задаёт форму результата:
+     *   1) 'short' — простой список имён полей:
+     *        ['ID_USER', 'NAME', 'AGE', 'LAST_MODIFY']
+     *   2) 'types' — хеш [ИмяПоля => Тип]:
+     *        ['ID_USER' => 'int(11)', 'NAME' => 'varchar(32)', ...]
+     *   3) 'full'  — массив строк, как их вернул SHOW COLUMNS:
+     *        [ ['Field'=>'ID_USER','Type'=>'int(11)','Null'=>'NO', ...], ... ]
+     *
+     * Для любого значения $infoType, отличного от 'types' и 'full',
+     * возвращается результат как для 'short'.
+     *
+     * @param string $table    имя таблицы
+     * @param string $alias    алиас соединения
+     * @param string $infoType 'short' | 'types' | 'full'
+     * @param bool   $refresh  true — перечитать из базы, минуя кэш
+     * @return array
+     *
+     * @throws BaseException если таблица не существует или запрос завершился ошибкой
+     */
+    public static function fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array
+    {
+        $cacheKey = $alias . '|' . $table;
+
+        // обращаемся к базе только при первом вызове или при принудительном обновлении
+        if ($refresh || ! isset(static::$fieldsCache[$cacheKey])) {
+            static::$fieldsCache[$cacheKey] = static::rows(
+                'SHOW COLUMNS FROM `' . $table . '`',
+                $alias,
+                ['default' => static::EXCEPTION]
+            );
+        }
+
+        $columns = static::$fieldsCache[$cacheKey];
+
+        switch ($infoType) {
+            case 'full':
+                // полные строки SHOW COLUMNS (Field, Type, Null, Key, Default, Extra)
+                return $columns;
+            case 'types':
+                // хеш [ИмяПоля => Тип]
+                $out = [];
+                foreach ($columns as $column) {
+                    $out[$column['Field']] = $column['Type'];
+                }
+                return $out;
+            case 'short':
+            default:
+                // просто список имён полей
+                return array_column($columns, 'Field');
+        }
     }
 
     // =========================================================================
