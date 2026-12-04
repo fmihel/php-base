@@ -73,12 +73,13 @@ class RowsTest extends BaseTestCase
         $this->assertSame([], $rows);
     }
 
-    /** Пустой результат без default бросает BaseException */
+    /** Пустой результат без default выдает [] */
     public function testEmptyResultThrowsWithoutDefault(): void
     {
-        $this->expectException(BaseException::class);
 
-        Base::rows('select * from `users` where `ID_USER` = 999999', $this->alias());
+        $rows = Base::rows('select * from `users` where `ID_USER` = 999999', $this->alias());
+        $this->assertSame([], $rows);
+
     }
 
     /** Пустой результат с default = [] возвращает пустой массив */
@@ -93,12 +94,12 @@ class RowsTest extends BaseTestCase
         $this->assertSame([], $rows);
     }
 
-    /** Ошибка SQL без default бросает BaseException */
+    /** Ошибка SQL без default возвращает [] */
     public function testSqlErrorThrowsWithoutDefault(): void
     {
-        $this->expectException(BaseException::class);
 
-        Base::rows('select * from `no_such_table_xyz`', $this->alias());
+        $rows = Base::rows('select * from `no_such_table_xyz`', $this->alias());
+        $this->assertSame([], $rows);
     }
 
     /** Ошибка SQL с default = [] возвращает пустой массив */

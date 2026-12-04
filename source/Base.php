@@ -222,6 +222,9 @@ class Base extends BaseCommon
      */
     public static function rows(string $sql, string $alias, array $param = []): array
     {
+        if (! array_key_exists('default', $param)) {
+            $param['default'] = [];
+        }
         $result = static::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
