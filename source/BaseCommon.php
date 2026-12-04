@@ -138,7 +138,7 @@ abstract class BaseCommon
         if (array_key_exists($key, static::$connections[$alias]['default'])) {
             return static::$connections[$alias]['default'][$key];
         }
-        if (array_key_exists($key, static::$default[$key])) {
+        if (array_key_exists($key, static::$default)) {
             return static::$default[$key];
         }
         throw new ParamNotDefined($key);

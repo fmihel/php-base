@@ -1,9 +1,11 @@
 <?php
+
 namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
 use fmihel\base\exceptions\ParamNotDefined;
+use Throwable;
 
 /**
  * Реализация обёртки над расширением mysqli.
@@ -109,18 +111,18 @@ class Base extends BaseCommon
     /**
      * Выполнение простого запроса (без шаблонов).
      * Возвращает mysqli_result для выборок, либо true для модифицирующих запросов.
-     * При ошибке бросает BaseException.
      */
     public static function query(string $sql, string $alias, array $param = [])
     {
-        return static::invoke(function () use ($sql, $alias) {
+        return static::invoke(function () use ($sql, $alias, $param) {
 
             $db = static::$connections[$alias]['db'];
 
             $result = @mysqli_query($db, $sql);
 
             if ($result === false) {
-                throw new BaseException(mysqli_error($db), $alias);
+                return static::defaultResult($param, $alias);
+                // throw new BaseException(mysqli_error($db), $alias);
             }
 
             return $result;
@@ -172,19 +174,27 @@ class Base extends BaseCommon
         $result = static::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
-        $row = static::read($result);
-        mysqli_free_result($result);
+        try {
+            $row = static::read($result);
+        } catch (\Exception $e) {
+            return static::defaultResult($param, $alias);
+        } finally {
+            mysqli_free_result($result);
+        }
 
         if (! is_array($row) || count($row) === 0) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
         $field = $param['field'] ?? array_key_first($row);
 
-        return $row[$field] ?? null;
+        return $row[$field] ?? static::defaultResult($param, $alias);
+
+
+
     }
 
     /**
@@ -197,14 +207,20 @@ class Base extends BaseCommon
         $result = static::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
-        $row = static::read($result);
-        mysqli_free_result($result);
+        try {
+            $row = static::read($result);
+        } catch (\Exception $e) {
+            return static::defaultResult($param, $alias);
+        } finally {
+            mysqli_free_result($result);
+        }
+
 
         if (! is_array($row) || count($row) === 0) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
         return $row;
@@ -222,31 +238,37 @@ class Base extends BaseCommon
      */
     public static function rows(string $sql, string $alias, array $param = []): array
     {
+        $out = [];
+
         if (! array_key_exists('default', $param)) {
             $param['default'] = [];
         }
+
         $result = static::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
-        $out    = [];
         $filter = $param['filter'] ?? null;
 
-        while (($row = static::read($result)) !== null) {
-            if (is_callable($filter)) {
-                $row = $filter($row);
+        try {
+            while (($row = static::read($result)) !== null) {
+                if (is_callable($filter)) {
+                    $row = $filter($row);
+                }
+                if ($row !== null) {
+                    $out[] = $row;
+                }
             }
-            if ($row !== null) {
-                $out[] = $row;
-            }
+        } catch (\Exception $e) {
+            return static::defaultResult($param, $alias);
+        } finally {
+            mysqli_free_result($result);
         }
 
-        mysqli_free_result($result);
-
         if (count($out) === 0) {
-            return static::onNoResult($param, $alias);
+            return static::defaultResult($param, $alias);
         }
 
         return $out;
@@ -310,10 +332,12 @@ class Base extends BaseCommon
             $conn = &static::$connections[$alias];
 
             if ($conn['transaction'] > 0) {
-                $conn['transaction'] = 0;
+                $conn['transaction']--;
+                if ($conn['transaction'] === 0) {
 
-                if (@mysqli_rollback($conn['db']) === false) {
-                    throw new BaseException(mysqli_error($conn['db']), $alias);
+                    if (@mysqli_rollback($conn['db']) === false) {
+                        throw new BaseException(mysqli_error($conn['db']), $alias);
+                    }
                 }
                 // if (@mysqli_query($conn['db'], 'ROLLBACK') === false) {
                 //     throw new BaseException(mysqli_error($conn['db']), $alias);
@@ -408,7 +432,7 @@ class Base extends BaseCommon
      * @param  callable $method
      * @return mixed
      */
-    public static function invoke($method, $alias)
+    public static function invoke($method, string $alias)
     {
         $driver       = new \mysqli_driver();
         $previousMode = $driver->report_mode;
@@ -437,8 +461,10 @@ class Base extends BaseCommon
     public static function tryQuery(string $sql, string $alias, array $param)
     {
         try {
+
             static::$lastError = null;
             return static::query($sql, $alias, array_merge($param, ['default' => static::EXCEPTION]));
+
         } catch (BaseException $e) {
             static::$lastError = $e;
             return false;
@@ -449,7 +475,7 @@ class Base extends BaseCommon
      * Разрешает значение по умолчанию для пустого/ошибочного результата.
      * Если default не задан или равен self::EXCEPTION — бросает BaseException.
      */
-    public static function onNoResult(array $param, string $alias)
+    public static function defaultResult(array $param, string $alias)
     {
         $default = static::option('default', $param, $alias);
 

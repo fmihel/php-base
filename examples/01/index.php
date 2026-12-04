@@ -1,6 +1,7 @@
 <?php
+
 /**
- * простой пример , быстрвый стврт
+ * простой пример , быстрый старт
  */
 use fmihel\base\Base;
 use fmihel\console;

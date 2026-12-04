@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\base\test;
 
 use fmihel\base\Base;
@@ -120,5 +121,6 @@ class RowsTest extends BaseTestCase
         $this->expectException(BaseNotConnect::class);
 
         Base::rows('select 1', 'alias-not-connected-' . uniqid());
+        // $this->assertSame([], $rows);
     }
 }
