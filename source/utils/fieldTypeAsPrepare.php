@@ -2,9 +2,6 @@
 
 namespace fmihel\base\utils;
 
-use fmihel\base\exceptions\BaseException;
-use fmihel\console;
-
 /** возвращает тип пригодный для передачи в ф-цию prepare */
 function fieldTypeAsPrepare(string $type): string
 {
@@ -13,7 +10,6 @@ function fieldTypeAsPrepare(string $type): string
     if ($pos > 0) {
         $type = substr($type, 0, $pos);
     }
-    console::log($type);
 
     if ($type === 'string' || $type === 's' || $type === 'varchar' || $type === 'datetime') {
         return 's';

@@ -21,6 +21,10 @@ try {
 
     $full = Base::fieldsInfo('users', 'test', 'full');
     console::log($full);
+
+    $prepare = Base::fieldsInfo('products', 'test', 'prepare');
+    console::log($prepare);
+
 } catch (\Exception $e) {
     console::error($e);
 
