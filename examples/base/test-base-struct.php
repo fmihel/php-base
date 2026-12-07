@@ -21,6 +21,7 @@ return [
 `DATA` blob,
 `DATE_CREATE` date NOT NULL,
 `LAST_MODIFY` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+`UUID` varchar(32) ,
 PRIMARY KEY (`ID_PRODUCT`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8',
             'columns' => [
@@ -30,6 +31,7 @@ PRIMARY KEY (`ID_PRODUCT`)
                 3 => 'DATA',
                 4 => 'DATE_CREATE',
                 5 => 'LAST_MODIFY',
+                6 => 'UUID',
             ],
             'rows' => [
                 0 => [
@@ -39,6 +41,7 @@ PRIMARY KEY (`ID_PRODUCT`)
                     'DATA'        => 'data-of-apple',
                     'DATE_CREATE' => '2026-12-01',
                     'LAST_MODIFY' => '2026-12-03 09:37:48',
+                    'UUID'        => '1',
                 ],
                 1 => [
                     'ID_PRODUCT'  => '2',
@@ -47,6 +50,7 @@ PRIMARY KEY (`ID_PRODUCT`)
                     'DATA'        => 'data-of-orange',
                     'DATE_CREATE' => '2026-12-02',
                     'LAST_MODIFY' => '2026-12-03 09:37:48',
+                    'UUID'        => '2',
                 ],
             ],
         ],

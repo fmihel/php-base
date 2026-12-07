@@ -68,11 +68,11 @@ class Base extends BaseCommon
 
         $conn['db'] = $db;
 
-        // установка кодировки (по умолчанию utf8)
         $coding = static::option('coding', [], $alias);
-        if (! empty($coding)) {
-            static::charSet($alias, $coding);
+        if (!empty($coding)) {
+            static::_charSet($alias, $coding);
         }
+
     }
 
     /** Закрывает соединение по алиасу и сбрасывает состояние */
@@ -97,24 +97,31 @@ class Base extends BaseCommon
     }
 
     /**
-     * Устанавливает кодировку соединения.
-     * Если $coding === null — возвращает текущую кодировку.
+     * Устанавливает кодировку соединения Если $coding !== null
+     * Возвращает текущую кодировку.
      */
     public static function charSet(string $alias, $coding = null): string
     {
-        return (string) static::invoke(function () use ($coding, $alias) {
-            $conn = &static::$connections[$alias];
+        return (string) static::invoke(function () use ($alias, $coding) {
+            return static::_charSet($alias, $coding);
+        }, $alias);
 
-            if ($coding === null) {
-                return $conn['charset'] ?? static::option('coding', [], $alias);
-            }
+    }
 
+    private static function _charSet(string $alias, $coding = null): string
+    {
+        $conn = &static::$connections[$alias];
+        if ($coding === null) {
+            return $conn['charset'] ?? static::option('coding', [], $alias);
+        }
+
+        if ($conn['charset'] !== $coding) {
             if (@mysqli_set_charset($conn['db'], $coding) === false) {
                 throw new BaseException(mysqli_error($conn['db']), $alias);
             }
             $conn['charset'] = $coding;
-
-        }, $alias);
+        }
+        return $coding;
 
     }
 
@@ -382,7 +389,7 @@ class Base extends BaseCommon
      *
      * @throws BaseException при неверном SQL или смешивании стилей плейсхолдеров
      */
-    public static function prepare(string $template, string $alias, array $param = []): PreparedStatement
+    public static function prepare(string $template, string $alias): PreparedStatement
     {
         $names = [];
         $style = PreparedStatement::STYLE_POSITION;
@@ -438,7 +445,9 @@ class Base extends BaseCommon
      *   2) 'types' — хеш [ИмяПоля => Тип]:
      *        ['ID_USER' => 'int(11)', 'NAME' => 'varchar(32)', ...]
      *   3) 'full'  — массив строк, как их вернул SHOW COLUMNS:
-     *        [ ['Field'=>'ID_USER','Type'=>'int(11)','Null'=>'NO', ...], ... ]
+     *        [ ['Field'=>'ID_USER','Type'=>'int(11)','Null'=>'NO', ...,'prepare'=>'i'], ... ]
+     *   4) 'prepare'  — список с сокращениями для prepare
+     *        [ 'NAME1'=>'s','NAME2'=>'i'... ]
      *
      * Для любого значения $infoType, отличного от 'types' и 'full',
      * возвращается результат как для 'short'.
@@ -516,23 +525,34 @@ class Base extends BaseCommon
      * @param  callable $method
      * @return mixed
      */
-    private static function invoke($method, string $alias)
+    private static function invoke($method, string $alias, array $param = [])
     {
-        $driver       = new \mysqli_driver();
-        $previousMode = $driver->report_mode;
+        $driver   = new \mysqli_driver();
+        $prevMode = $driver->report_mode;
 
-        if ($previousMode !== MYSQLI_REPORT_OFF) {
+        if ($prevMode !== MYSQLI_REPORT_OFF) {
             mysqli_report(MYSQLI_REPORT_OFF);
         }
 
         static::connection($alias);
 
+        $coding     = $param['coding'] ?? null;
+        $prevCoding = false;
+        if (!empty($coding)) {
+            $prevCoding = static::_charSet($alias);
+            static::_charSet($alias, $coding);
+        }
+
         try {
             return $method();
         } finally {
 
-            if ($previousMode !== MYSQLI_REPORT_OFF) {
-                mysqli_report($previousMode);
+            if (!empty($prevCoding)) {
+                static::_charSet($alias, $prevCoding);
+            }
+
+            if ($prevMode !== MYSQLI_REPORT_OFF) {
+                mysqli_report($prevMode);
             }
         }
     }

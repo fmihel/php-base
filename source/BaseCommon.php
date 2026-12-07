@@ -114,7 +114,7 @@ abstract class BaseCommon
      * Значения не передаются — они привязываются позднее в execute() по $MeanValue.
      * Стиль и порядок имён фиксируются здесь и используются далее в execute.
      */
-    abstract public static function prepare(string $template, string $alias, array $param = []): PreparedStatement;
+    abstract public static function prepare(string $template, string $alias): PreparedStatement;
 
     /** выполняет подготовленный с помощью prepare запрос,
      *  привязывая значения из именованного хеш-массива $MeanValue [FieldName=>Value],
