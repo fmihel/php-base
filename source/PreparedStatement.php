@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
@@ -7,20 +8,34 @@ use fmihel\base\exceptions\ParamNotDefined;
 /**
  * Обёртка над подготовленным запросом mysqli.
  *
- * Инкапсулирует mysqli_stmt вместе со значениями и типами bind-параметров,
- * что позволяет:
- *   - безопасно удерживать значения между prepare() и execute()
- *     (mysqli_stmt_bind_param требует ссылки на переменные, а значения
- *     хранятся как свойства объекта и не теряются);
- *   - повторно использовать один и тот же шаблон, перепривязывая новые данные.
+ * Объект создаётся методом Base::prepare() и хранит:
+ *   - сам mysqli_stmt (запрос уже подготовлен);
+ *   - стиль плейсхолдеров (позиционный '?' или именованный '?FIELDNAME');
+ *   - порядок имён для именованного стиля (фиксируется по шаблону).
+ *
+ * Значения же привязываются позже — в момент Base::execute(), по переданному
+ * $MeanValue. Это позволяет использовать один подготовленный запрос много раз
+ * с разными наборами данных (см. PreparedStatement::bind()/execute()).
  */
 class PreparedStatement
 {
+    /** позиционный стиль: значения берутся в порядке ключей $MeanValue */
+    public const STYLE_POSITION = 'position';
+
+    /** именованный стиль: значения берутся по именам плейсхолдеров ?FIELDNAME */
+    public const STYLE_NAMED = 'named';
+
     /** @var \mysqli_stmt подготовленный запрос */
     private $stmt;
 
     /** @var string алиас соединения */
     private $alias;
+
+    /** @var string стиль плейсхолдеров шаблона */
+    private $style;
+
+    /** @var array порядок имён плейсхолдеров (только для STYLE_NAMED) */
+    private $names = [];
 
     /** @var array значения для привязки (в порядке позиционных плейсхолдеров) */
     private $values = [];
@@ -29,16 +44,17 @@ class PreparedStatement
     private $types = '';
 
     /**
-     * @var array|null порядок именованных значений (ключи $MeanValue).
-     * Фиксируется при первом prepare и далее используется при каждом execute,
-     * поэтому повторная подстановка идёт в том же порядке, что и в шаблоне SQL.
+     * @param \mysqli_stmt $stmt  уже подготовленный запрос
+     * @param string       $alias алиас соединения
+     * @param string       $style стиль плейсхолдеров (STYLE_POSITION|STYLE_NAMED)
+     * @param array        $names порядок имён плейсхолдеров для STYLE_NAMED
      */
-    private $order = null;
-
-    public function __construct(\mysqli_stmt $stmt, string $alias)
+    public function __construct(\mysqli_stmt $stmt, string $alias, string $style = self::STYLE_POSITION, array $names = [])
     {
         $this->stmt  = $stmt;
         $this->alias = $alias;
+        $this->style = $style;
+        $this->names = $names;
     }
 
     /** Низкоуровневый mysqli_stmt */
@@ -53,32 +69,44 @@ class PreparedStatement
         return $this->alias;
     }
 
-    /**
-     * Привязывает именованный массив $MeanValue (типы определяются автоматически).
-     *
-     * Порядок подстановки задаётся $order:
-     *   - для именованного шаблона — порядок плейсхолдеров в SQL;
-     *   - для позиционного — порядок ключей $MeanValue при первом prepare.
-     * Если $order не передан и ещё не зафиксирован — берётся порядок ключей $MeanValue.
-     *
-     * Значения сохраняются в свойствах, поэтому ссылки, требуемые
-     * mysqli_stmt_bind_param, не теряются до execute().
-     */
-    public function bind(array $MeanValue, array $order = null): self
+    /** Стиль плейсхолдеров шаблона */
+    public function style(): string
     {
-        if ($order !== null) {
-            $this->order = $order;
-        }
-        if ($this->order === null) {
-            $this->order = array_keys($MeanValue);
-        }
+        return $this->style;
+    }
 
+    /** Порядок имён плейсхолдеров (для именованного стиля) */
+    public function names(): array
+    {
+        return $this->names;
+    }
+
+    /**
+     * Привязывает именованный массив $MeanValue к позиционным плейсхолдерам.
+     *
+     *   - для именованного шаблона значения берутся по именам плейсхолдеров
+     *     в порядке их появления в SQL (порядок зафиксирован при prepare);
+     *   - для позиционного — значения берутся в порядке ключей $MeanValue.
+     *
+     * Тип (i,s,d,b) определяется автоматически. Значения сохраняются в
+     * свойствах объекта, поэтому ссылки, требуемые mysqli_stmt_bind_param,
+     * не теряются до execute().
+     */
+    public function bind(array $MeanValue): self
+    {
         $values = [];
-        foreach ($this->order as $key) {
-            if (! array_key_exists($key, $MeanValue)) {
-                throw new ParamNotDefined((string) $key);
+
+        if ($this->style === self::STYLE_NAMED) {
+            foreach ($this->names as $name) {
+                if (! array_key_exists($name, $MeanValue)) {
+                    throw new ParamNotDefined((string) $name);
+                }
+                $values[] = $MeanValue[$name];
             }
-            $values[] = $MeanValue[$key];
+        } else {
+            foreach ($MeanValue as $value) {
+                $values[] = $value;
+            }
         }
 
         $this->values = $values;
@@ -88,21 +116,13 @@ class PreparedStatement
     }
 
     /**
-     * Выполняет запрос.
+     * Привязывает $MeanValue и выполняет запрос.
      * Для выборок возвращает mysqli_result, иначе true.
-     * Если передан непустой именованный $MeanValue — параметры перепривязываются
-     * перед выполнением (переиспользование шаблона с новыми данными) в порядке,
-     * зафиксированном при первом prepare.
      * При ошибке бросает BaseException.
      */
-    public function execute(array $MeanValue = [])
+    public function execute(array $MeanValue)
     {
-        if (! empty($MeanValue)) {
-            $this->bind($MeanValue);
-        } else {
-            // без новых данных — переиспользуем ранее привязанные значения
-            $this->bindParam();
-        }
+        $this->bind($MeanValue);
 
         return self::invoke(function () {
             if (@mysqli_stmt_execute($this->stmt) === false) {

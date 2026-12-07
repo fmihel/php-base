@@ -66,7 +66,7 @@ foreach ($structure['order'] as $table) {
     }
 
     $sql  = 'insert into `' . $table . '` (' . $fields . ') values (' . implode(',', $placeholders) . ')';
-    $stmt = Base::prepare($sql, $info['rows'][0], $alias);
+    $stmt = Base::prepare($sql, $alias);
 
     foreach ($info['rows'] as $row) {
         Base::execute($stmt, $row);

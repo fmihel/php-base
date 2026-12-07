@@ -3,13 +3,19 @@
 namespace fmihel\base\utils;
 
 use fmihel\base\exceptions\BaseException;
+use fmihel\console;
 
 /** возвращает тип пригодный для передачи в ф-цию prepare */
 function fieldTypeAsPrepare(string $type): string
 {
     $type = strtolower($type);
+    $pos  = strpos($type, '(');
+    if ($pos > 0) {
+        $type = substr($type, 0, $pos);
+    }
+    console::log($type);
 
-    if ($type === 'string' || $type === 's') {
+    if ($type === 'string' || $type === 's' || $type === 'varchar' || $type === 'datetime') {
         return 's';
     }
 
@@ -25,5 +31,5 @@ function fieldTypeAsPrepare(string $type): string
         return 'b';
     }
 
-    throw new BaseException("uncknown $type");
+    return 's';
 }

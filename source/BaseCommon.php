@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\base;
 
 use fmihel\base\exceptions\ParamNotDefined;
@@ -6,7 +7,7 @@ use fmihel\base\exceptions\ParamNotDefined;
 /** абстрактный класс с методами к реализации */
 abstract class BaseCommon
 {
-    const EXCEPTION = '-exception-';
+    public const EXCEPTION = '-exception-';
 
     // некотороые общии для всех методов значения по умолчанию
     public static $default = [
@@ -15,7 +16,7 @@ abstract class BaseCommon
         //'filter'=>function
         //'default'=>any
     ];
-    protected static $connections = []; // 
+    protected static $connections = []; //
 
     /** сохранение данных в $connections , для подключения к базе в методе connection*/
     public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
@@ -105,24 +106,23 @@ abstract class BaseCommon
      */
     abstract public static function rows(string $sql, string $alias, array $param = []): array;
 
-    /** возвращает  объект для выполнения в execute
-     * $templateOrStmt - шаблон-запрос или уже ранее подготовленный объект $stmt
-     * шаблон может быть как с использованием последовательной вставке , типа
-     * insert into users (name,age) values (?,?)
-     * Или с использованием именованых переменных
-     * insert into users (name,age) values (?name,?age)
-     *
-     * MeanValue - [ FieldName1=>Value1 , ... ] именованный хеш массив Поле-Значение,
-     * по которому будут встроены параметры, определение типа i,s,b,.. автоматически.
-     * Порядок подстановки фиксируется при первом prepare и используется далее в execute.
+    /** возвращает объект PreparedStatement для выполнения в execute
+     * $template - шаблон-запрос, значения указываются одним из двух способов
+     * (смешивать нельзя):
+     *   - позиционно:     insert into users (name,age) values (?,?)
+     *   - по именам:      insert into users (name,age) values (?name,?age)
+     * Значения не передаются — они привязываются позднее в execute() по $MeanValue.
+     * Стиль и порядок имён фиксируются здесь и используются далее в execute.
      */
-    abstract public static function prepare($templateOrStmt, array $MeanValue, string $alias, array $param = []);
+    abstract public static function prepare(string $template, string $alias, array $param = []): PreparedStatement;
 
-    /** выполняет подготовленный с помощью prepare запрос
-     *  $MeanValue - именованный массив новых значений для перепривязки (необязательно),
-     *  порядок подстановки берётся из первого вызова prepare
+    /** выполняет подготовленный с помощью prepare запрос,
+     *  привязывая значения из именованного хеш-массива $MeanValue [FieldName=>Value],
+     *  определение типа i,s,d,b - автоматически.
+     *  Для именованного шаблона значения берутся по именам плейсхолдеров,
+     *  для позиционного — в порядке ключей $MeanValue.
      */
-    abstract public static function execute($stmt, array $MeanValue = []);
+    abstract public static function execute($stmt, array $MeanValue);
 
     /** устанавливает кодировку базе
      *  если coding = null то просто возвращает текущую

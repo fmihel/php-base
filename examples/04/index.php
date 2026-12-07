@@ -1,4 +1,5 @@
 <?php
+
 /**
  * пример работы с prepare execute
  */
@@ -13,13 +14,13 @@ Base::connect(config['server'], config['user'], config['pass'], config['baseName
 
 try {
 
-    $prepare = Base::prepare("update `users` set NAME = ? where ID_USER = ?", ["NAME" => 'Mike', "ID_USER" => 1], 'test');
-    Base::execute($prepare);
+    $prepare = Base::prepare("update `users` set NAME = ? where ID_USER = ?", 'test');
+
+    Base::execute($prepare, ["NAME" => 'Mike', "ID_USER" => 1]);
 
     Base::execute($prepare, ["NAME" => 'Soma', "ID_USER" => 2]);
 
-    $prepare->bind(["NAME" => 'Boris', "ID_USER" => 3]);
-    Base::execute($prepare);
+    Base::execute($prepare, ["NAME" => 'Boris', "ID_USER" => 3]);
 
     $rows = Base::rows('select * from `users`', 'test');
     console::table($rows);

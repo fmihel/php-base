@@ -4,7 +4,7 @@ namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
-use fmihel\base\exceptions\ParamNotDefined;
+use fmihel\console;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
 
@@ -369,35 +369,25 @@ class Base extends BaseCommon
      * Подготавливает запрос и возвращает объект-обёртку PreparedStatement
      * для последующего execute().
      *
-     * $templateOrStmt — шаблон-запрос или уже подготовленный PreparedStatement.
-     *   - строка: запрос подготавливается заново;
-     *   - PreparedStatement: подготовка не выполняется, но параметры
-     *     $MeanValue перепривязываются к нему (повторное использование
-     *     шаблона с новыми данными).
-     *
-     * Шаблон поддерживает два стиля вставки:
+     * Шаблон $template поддерживает один из двух стилей вставки
+     * (смешивать стили в одном запросе нельзя):
      *   1) позиционный:  insert into users (name,age) values (?,?)
      *   2) именованный:  insert into users (name,age) values (?name,?age)
      *
-     * $MeanValue — именованный хеш-массив [Поле => Значение], по которому
-     * подставляются параметры. Для именованного стиля ключи сопоставляются
-     * с именами плейсхолдеров, для позиционного — значения берутся в порядке
-     * ключей массива. Найденный порядок фиксируется в PreparedStatement и
-     * используется при всех последующих execute().
-     * Тип (i,s,d,b) определяется автоматически.
+     * Значения в prepare() не передаются — они привязываются позже в
+     * execute() по $MeanValue. Стиль и порядок имён фиксируются здесь, при
+     * подготовке, и далее используются при каждом execute().
      *
-     * Алиас подключения берётся из параметра $alias.
+     * $alias — алиас подключения.
+     *
+     * @throws BaseException при неверном SQL или смешивании стилей плейсхолдеров
      */
-    public static function prepare($templateOrStmt, array $MeanValue, string $alias, array $param = []): PreparedStatement
+    public static function prepare(string $template, string $alias, array $param = []): PreparedStatement
     {
-        // повторное использование: перепривязываем значения к существующей обёртке
-        // (порядок подстановки уже зафиксирован при первом prepare)
-        if ($templateOrStmt instanceof PreparedStatement) {
-            return $templateOrStmt->bind($MeanValue);
-        }
+        $names = [];
+        $style = PreparedStatement::STYLE_POSITION;
 
-        $order = [];
-        $sql   = static::inject($templateOrStmt, $MeanValue, $order);
+        $sql = static::inject($template, $style, $names);
 
         $stmt = static::invoke(function () use ($sql, $alias) {
             $db = static::$connections[$alias]['db'];
@@ -410,17 +400,19 @@ class Base extends BaseCommon
             return $stmt;
         }, $alias);
 
-        return (new PreparedStatement($stmt, $alias))->bind($MeanValue, $order);
+        return new PreparedStatement($stmt, $alias, $style, $names);
     }
 
     /**
-     * Выполняет подготовленный запрос (обёртку PreparedStatement).
-     * Необязательный именованный $MeanValue позволяет перепривязать параметры
-     * перед выполнением; порядок подстановки берётся из первого prepare().
+     * Выполняет подготовленный запрос (обёртку PreparedStatement),
+     * привязывая к нему данные из $MeanValue.
+     *
+     * Для именованного шаблона значения берутся по именам плейсхолдеров,
+     * для позиционного — в порядке ключей $MeanValue.
      * Для выборок возвращает mysqli_result, иначе true.
      * При ошибке бросает BaseException.
      */
-    public static function execute($stmt, array $MeanValue = [])
+    public static function execute($stmt, array $MeanValue)
     {
         if (! ($stmt instanceof PreparedStatement)) {
             throw new BaseException('execute: stmt is not valid');
@@ -469,10 +461,14 @@ class Base extends BaseCommon
             static::$fieldsCache[$cacheKey] = static::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,
-                ['default' => static::EXCEPTION,
-                'filter'   => function ($row) {
-                    return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
-                }]
+                [
+                    'default' => static::EXCEPTION,
+                    'filter'  => function ($row) {
+                        return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
+
+                        // return $row;
+
+                    }]
             );
         }
 
@@ -580,37 +576,50 @@ class Base extends BaseCommon
     }
 
     /**
-     * Заменяет плейсхолдеры шаблона на '?' и собирает порядок ключей
-     * $MeanValue в $order. Именованные плейсхолдеры приводятся к позиционным.
+     * Определяет стиль плейсхолдеров шаблона и приводит запрос к
+     * позиционному виду, пригодному для mysqli_prepare().
      *
-     * $order фиксирует, в каком порядке значения $MeanValue должны быть
-     * привязаны к позиционным плейсхолдерам и используется дальше при
-     * каждом execute().
+     * Поддерживается один из двух стилей (смешивать нельзя):
+     *   1) позиционный: '?'      — $style = STYLE_POSITION, $names пуст;
+     *   2) именованный: '?FIELD' — $style = STYLE_NAMED, $names содержит
+     *      имена плейсхолдеров в порядке их появления в SQL.
+     *
+     * Для именованного стиля возвращаемый SQL содержит '?' вместо '?FIELD',
+     * а $names фиксирует, какое значение $MeanValue встанет на каждую позицию.
+     *
+     * @param  string $template шаблон запроса
+     * @param  string $style    [out] определённый стиль плейсхолдеров
+     * @param  array  $names    [out] порядок имён (для STYLE_NAMED)
+     * @return string          SQL с позиционными плейсхолдерами
+     *
+     * @throws BaseException при смешивании позиционного и именованного стилей
      */
-    private static function inject(string $template, array $MeanValue, array &$order): string
+    private static function inject(string $template, string &$style, array &$names): string
     {
-        $order = [];
+        $names    = [];
+        $hasNamed = preg_match('/\?[a-zA-Z_][a-zA-Z0-9_]*/', $template) === 1;
+        $hasPos   = preg_match('/\?(?![a-zA-Z_])/', $template) === 1;
 
-        // именованный стиль: ?name, ?age
-        if (preg_match('/\?[a-zA-Z_][a-zA-Z0-9_]*/', $template)) {
+        if ($hasNamed && $hasPos) {
+            throw new BaseException('prepare: смешивание позиционных (?) и именованных (?NAME) плейсхолдеров не допускается');
+        }
+
+        // именованный стиль: ?name, ?age -> ? , порядок имён фиксируется в $names
+        if ($hasNamed) {
+            $style = PreparedStatement::STYLE_NAMED;
+
             return (string) preg_replace_callback(
                 '/\?([a-zA-Z_][a-zA-Z0-9_]*)/',
-                function ($m) use ($MeanValue, &$order) {
-                    $key = $m[1];
-                    if (! array_key_exists($key, $MeanValue)) {
-                        throw new ParamNotDefined($key);
-                    }
-                    $order[] = $key;
+                function ($m) use (&$names) {
+                    $names[] = $m[1];
                     return '?';
                 },
                 $template
             );
         }
 
-        // позиционный стиль: порядок задаётся порядком ключей $MeanValue
-        foreach ($MeanValue as $key => $v) {
-            $order[] = $key;
-        }
+        // позиционный стиль: '?' как есть, порядок задаётся ключами $MeanValue
+        $style = PreparedStatement::STYLE_POSITION;
 
         return $template;
     }
