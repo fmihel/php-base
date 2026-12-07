@@ -5,7 +5,10 @@ namespace fmihel\base;
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
 use fmihel\base\exceptions\ParamNotDefined;
-use Throwable;
+
+use function fmihel\base\utils\fieldTypeAsPrepare;
+
+require_once __DIR__.'/utils/fieldTypeAsPrepare.php';
 
 /**
  * Реализация обёртки над расширением mysqli.
@@ -85,6 +88,7 @@ class Base extends BaseCommon
         }
 
         // сбрасываем кэш структуры таблиц для этого соединения
+
         foreach (array_keys(static::$fieldsCache) as $key) {
             if (strpos($key, $alias . '|') === 0) {
                 unset(static::$fieldsCache[$key]);
@@ -449,7 +453,7 @@ class Base extends BaseCommon
      *
      * @param string $table    имя таблицы
      * @param string $alias    алиас соединения
-     * @param string $infoType 'short' | 'types' | 'full'
+     * @param string $infoType 'short' | 'types' | 'full' | 'prepare'
      * @param bool   $refresh  true — перечитать из базы, минуя кэш
      * @return array
      *
@@ -457,6 +461,7 @@ class Base extends BaseCommon
      */
     public static function fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array
     {
+
         $cacheKey = $alias . '|' . $table;
 
         // обращаемся к базе только при первом вызове или при принудительном обновлении
@@ -464,7 +469,10 @@ class Base extends BaseCommon
             static::$fieldsCache[$cacheKey] = static::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,
-                ['default' => static::EXCEPTION]
+                ['default' => static::EXCEPTION,
+                'filter'   => function ($row) {
+                    return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
+                }]
             );
         }
 
@@ -479,6 +487,13 @@ class Base extends BaseCommon
                 $out = [];
                 foreach ($columns as $column) {
                     $out[$column['Field']] = $column['Type'];
+                }
+                return $out;
+            case 'prepare':
+                // хеш [ИмяПоля => Тип]
+                $out = [];
+                foreach ($columns as $column) {
+                    $out[$column['Field']] = $column['prepare'];
                 }
                 return $out;
             case 'short':
@@ -505,7 +520,7 @@ class Base extends BaseCommon
      * @param  callable $method
      * @return mixed
      */
-    public static function invoke($method, string $alias)
+    private static function invoke($method, string $alias)
     {
         $driver       = new \mysqli_driver();
         $previousMode = $driver->report_mode;
@@ -531,7 +546,7 @@ class Base extends BaseCommon
      * при ошибке SQL возвращает false (перехватывая BaseException),
      * чтобы вызвавший метод применил $param['default'].
      */
-    public static function tryQuery(string $sql, string $alias, array $param)
+    private static function tryQuery(string $sql, string $alias, array $param)
     {
         try {
 
@@ -548,7 +563,7 @@ class Base extends BaseCommon
      * Разрешает значение по умолчанию для пустого/ошибочного результата.
      * Если default не задан или равен self::EXCEPTION — бросает BaseException.
      */
-    public static function defaultResult(array $param, string $alias)
+    private static function defaultResult(array $param, string $alias)
     {
         $default = static::option('default', $param, $alias);
 
@@ -572,7 +587,7 @@ class Base extends BaseCommon
      * привязаны к позиционным плейсхолдерам и используется дальше при
      * каждом execute().
      */
-    public static function inject(string $template, array $MeanValue, array &$order): string
+    private static function inject(string $template, array $MeanValue, array &$order): string
     {
         $order = [];
 
