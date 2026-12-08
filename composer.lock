@@ -79,16 +79,16 @@
         },
         {
             "name": "fmihel/console-log",
-            "version": "v1.4.0",
+            "version": "v1.8.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/fmihel/console-log.git",
-                "reference": "09937b36f4315f75414c0f68d10a68f8c02ceffa"
+                "reference": "80ffcf080f4ab0f012673c382a87ffcfce7d0a37"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/fmihel/console-log/zipball/09937b36f4315f75414c0f68d10a68f8c02ceffa",
-                "reference": "09937b36f4315f75414c0f68d10a68f8c02ceffa",
+                "url": "https://api.github.com/repos/fmihel/console-log/zipball/80ffcf080f4ab0f012673c382a87ffcfce7d0a37",
+                "reference": "80ffcf080f4ab0f012673c382a87ffcfce7d0a37",
                 "shasum": ""
             },
             "require-dev": {
@@ -113,9 +113,9 @@
             "description": "error,log,console,php,javascript,js,error_log,console.log,console.info",
             "support": {
                 "issues": "https://github.com/fmihel/console-log/issues",
-                "source": "https://github.com/fmihel/console-log/tree/v1.4.0"
+                "source": "https://github.com/fmihel/console-log/tree/v1.8.1"
             },
-            "time": "2021-09-09T13:00:49+00:00"
+            "time": "2025-09-23T06:12:29+00:00"
         },
         {
             "name": "myclabs/deep-copy",
