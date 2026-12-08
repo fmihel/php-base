@@ -21,11 +21,11 @@ require_once __DIR__.'/utils/fieldTypeAsPrepare.php';
  */
 class Base extends BaseCommon
 {
+    use Cache;
+
     /** последняя перехваченная ошибка (для методов с $param['default']) */
     protected static $lastError = null;
 
-    /** кэш структуры таблиц: [alias.'|'.table => full-массив из SHOW COLUMNS] */
-    protected static $fieldsCache = [];
 
     // =========================================================================
     // Подключение / отключение
@@ -87,13 +87,8 @@ class Base extends BaseCommon
             static::$connections[$alias]['transaction'] = 0;
         }
 
-        // сбрасываем кэш структуры таблиц для этого соединения
-
-        foreach (array_keys(static::$fieldsCache) as $key) {
-            if (strpos($key, $alias . '|') === 0) {
-                unset(static::$fieldsCache[$key]);
-            }
-        }
+        // сбрасываем кэш
+        self::cache_clear();
     }
 
     /**
@@ -111,7 +106,7 @@ class Base extends BaseCommon
     private static function _charSet(string $alias, $coding = null): string
     {
         $conn = &static::$connections[$alias];
-        if ($coding === null) {
+        if (empty($coding)) {
             return $conn['charset'] ?? static::option('coding', [], $alias);
         }
 
@@ -382,7 +377,7 @@ class Base extends BaseCommon
      *   2) именованный:  insert into users (name,age) values (?name,?age)
      *
      * Значения в prepare() не передаются — они привязываются позже в
-     * execute() по $MeanValue. Стиль и порядок имён фиксируются здесь, при
+     * execute() по $FieldValues. Стиль и порядок имён фиксируются здесь, при
      * подготовке, и далее используются при каждом execute().
      *
      * $alias — алиас подключения.
@@ -412,20 +407,20 @@ class Base extends BaseCommon
 
     /**
      * Выполняет подготовленный запрос (обёртку PreparedStatement),
-     * привязывая к нему данные из $MeanValue.
+     * привязывая к нему данные из $FieldValues.
      *
      * Для именованного шаблона значения берутся по именам плейсхолдеров,
-     * для позиционного — в порядке ключей $MeanValue.
+     * для позиционного — в порядке ключей $FieldValues.
      * Для выборок возвращает mysqli_result, иначе true.
      * При ошибке бросает BaseException.
      */
-    public static function execute($stmt, array $MeanValue)
+    public static function execute($stmt, array $FieldValues)
     {
         if (! ($stmt instanceof PreparedStatement)) {
             throw new BaseException('execute: stmt is not valid');
         }
 
-        return $stmt->execute($MeanValue);
+        return $stmt->execute($FieldValues);
     }
 
     // =========================================================================
@@ -463,50 +458,44 @@ class Base extends BaseCommon
     public static function fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array
     {
 
-        $cacheKey = $alias . '|' . $table;
-
-        // обращаемся к базе только при первом вызове или при принудительном обновлении
-        if ($refresh || ! isset(static::$fieldsCache[$cacheKey])) {
-            static::$fieldsCache[$cacheKey] = static::rows(
+        $full = self::cache([__METHOD__,$alias,$table], function () use ($table, $alias) {
+            return static::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,
                 [
                     'default' => static::EXCEPTION,
                     'filter'  => function ($row) {
                         return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
-
-                        // return $row;
-
                     }]
             );
-        }
+        }, $refresh);
 
-        $columns = static::$fieldsCache[$cacheKey];
 
         switch ($infoType) {
             case 'full':
                 // полные строки SHOW COLUMNS (Field, Type, Null, Key, Default, Extra)
-                return $columns;
+                return $full;
             case 'types':
                 // хеш [ИмяПоля => Тип]
                 $out = [];
-                foreach ($columns as $column) {
+                foreach ($full as $column) {
                     $out[$column['Field']] = $column['Type'];
                 }
                 return $out;
             case 'prepare':
                 // хеш [ИмяПоля => Тип]
                 $out = [];
-                foreach ($columns as $column) {
+                foreach ($full as $column) {
                     $out[$column['Field']] = $column['prepare'];
                 }
                 return $out;
             case 'short':
             default:
                 // просто список имён полей
-                return array_column($columns, 'Field');
+                return array_column($full, 'Field');
         }
     }
+
 
     // =========================================================================
     // Внутренние помощники
@@ -605,7 +594,7 @@ class Base extends BaseCommon
      *      имена плейсхолдеров в порядке их появления в SQL.
      *
      * Для именованного стиля возвращаемый SQL содержит '?' вместо '?FIELD',
-     * а $names фиксирует, какое значение $MeanValue встанет на каждую позицию.
+     * а $names фиксирует, какое значение $FieldValues встанет на каждую позицию.
      *
      * @param  string $template шаблон запроса
      * @param  string $style    [out] определённый стиль плейсхолдеров
@@ -638,7 +627,7 @@ class Base extends BaseCommon
             );
         }
 
-        // позиционный стиль: '?' как есть, порядок задаётся ключами $MeanValue
+        // позиционный стиль: '?' как есть, порядок задаётся ключами $FieldValues
         $style = PreparedStatement::STYLE_POSITION;
 
         return $template;

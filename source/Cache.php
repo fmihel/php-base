@@ -23,10 +23,15 @@ trait Cache
         self::$caches[$key] = $data;
     }
 
-    public static function cache_clear(array $key)
+    public static function cache_clear(array $key = [])
     {
         $key = serialize($key);
         unset(self::$caches[$key]);
+    }
+
+    public static function cache_free()
+    {
+        self::$caches = [];
     }
 
 }

@@ -19,9 +19,38 @@ try {
         'data'    => ['NAME' => 'RENAME','ID_USER' => 1],
         'where'   => 'ID_USER=?ID_USER',
         'execute' => true,
-        'log'     => true,
+        'log'     => false,
         'alias'   => 'test'
     ]);
+
+    $rows = Base::rows('select * from `users` where 1>0', 'test');
+    console::table($rows);
+
+    $ID = Table::insert([
+        'table'   => 'users',
+        'data'    => ['NAME' => 'INSERTED','AGE' => 333],
+        'execute' => true,
+        'log'     => false,
+        'alias'   => 'test'
+    ]);
+
+    $rows = Base::rows('select * from `users` where 1>0', 'test');
+    console::table($rows);
+    console::log("insert ID_USER = $ID");
+
+    $ID = Table::insertOrUpdate([
+        'table'   => 'users',
+        'data'    => ['NAME' => 'MODIF','ID_USER' => 2],
+        'execute' => true,
+        'log'     => false,
+        'alias'   => 'test'
+    ]);
+    $rows = Base::rows('select * from `users` where 1>0', 'test');
+    console::table($rows);
+    console::log("insert or update ID_USER = $ID");
+
+
+
 
 
 } catch (\Exception $e) {
