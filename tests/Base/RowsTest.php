@@ -1,10 +1,10 @@
 <?php
 
-namespace fmihel\base\test;
+namespace fmihel\base\test\Base;
 
 use fmihel\base\Base;
-use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\test\BaseTestCase;
 
 /**
  * Тесты метода Base::rows().
@@ -121,6 +121,5 @@ class RowsTest extends BaseTestCase
         $this->expectException(BaseNotConnect::class);
 
         Base::rows('select 1', 'alias-not-connected-' . uniqid());
-        // $this->assertSame([], $rows);
     }
 }

@@ -1,9 +1,11 @@
 <?php
-namespace fmihel\base\test;
+
+namespace fmihel\base\test\Base;
 
 use fmihel\base\Base;
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\test\BaseTestCase;
 
 /**
  * Тесты метода Base::query().
