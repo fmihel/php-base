@@ -225,6 +225,29 @@ class Table
         return -1;
     }
 
+    public static function delete(array $param)
+    {
+        $param = array_merge([
+           'table'   => '',      // имя таблицы
+           'where'   => '',   // условие
+           'alias'   => '',      // база
+           'log'     => false,   // если true, то выведем в лог получившийся запрос
+           'execute' => true,    // true - выполнить запрос
+        ], $param);
+
+        $where = $param['where'];
+        if (empty($where)) {
+            throw new BaseException('where not defined');
+        }
+
+        $table = $param['table'];
+        $alias = $param['alias'];
+
+        $q = "delete from `$table` where $where";
+        Base::query($q, $alias);
+
+    }
+
     /** получаем главный ключ таблицы */
     public static function getPrimary(string $table, string $alias): string
     {

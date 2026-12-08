@@ -49,6 +49,15 @@ try {
     console::table($rows);
     console::log("insert or update ID_USER = $ID");
 
+    Table::delete([
+        'table' => 'users',
+        'alias' => 'test',
+        'where' => 'ID_USER=2 or ID_USER=3'
+    ]);
+    $rows = Base::rows('select * from `users` where 1>0', 'test');
+    console::table($rows);
+    console::log("delete");
+
 
 
 
