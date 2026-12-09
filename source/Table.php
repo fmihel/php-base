@@ -37,21 +37,12 @@ class Table
         $data   = Validate::keys($param['data'], $table, $alias);
         $coding = Base::option('coding', $param, $alias);
 
+        // первичный ключ не обновляем
+        self::excludePrimary($param, $table, $alias);
+
         $types = Base::fieldsInfo($table, $alias, 'types');
-
-        $INDEX = self::getPrimary($table, $alias);
-        if (!empty($INDEX)) {
-            $param['exclude'][] = $INDEX;
-        }
-
-
-        $set = '';
-        foreach ($data as $key => $val) {
-
-            if (isset($types[$key]) && self::_incexc($key, $param)) {
-                $set .= ($set ? ',' : '') . "`$key`=?$key";
-            }
-        }
+        $keys  = self::filterFields($data, $types, $param);
+        $set   = self::buildSet($keys);
 
         if ($set) {
             $q = "update `$table` set $set where $where";
@@ -60,24 +51,7 @@ class Table
                 console::log($q);
             }
 
-            if ($param['execute']) {
-                $prevCoding = Base::charSet($alias);
-                Base::charSet($alias, $coding);
-
-                try {
-                    $res = Base::prepare($q, $alias);
-                    Base::execute($res, $data);
-
-                } finally {
-                    if ($res) {
-                        $res->close();
-                    }
-                    if ($prevCoding) {
-                        Base::charSet($alias, $prevCoding);
-                    }
-                }
-
-            }
+            self::execute($q, $data, $param, $alias, $coding);
         }
     }
 
@@ -100,23 +74,13 @@ class Table
         $data   = Validate::keys($param['data'], $table, $alias);
         $coding = Base::option('coding', $param, $alias);
 
-        $INDEX = self::getPrimary($table, $alias);
-
         // если индекс задан исключим его из данных к сохранению
-        if (!empty($INDEX)) {
-            $param['exclude'][] = $INDEX;
-        }
-        $types = Base::fieldsInfo($table, $alias, 'types');
+        self::excludePrimary($param, $table, $alias);
 
-        $fields = '';
-        $values = '';
-        foreach ($data as $key => $val) {
-
-            if (isset($types[$key]) && self::_incexc($key, $param)) {
-                $fields .= ($fields ? ',' : '') . "`$key`";
-                $values .= ($values ? ',' : '') . "?$key";
-            }
-        }
+        $types  = Base::fieldsInfo($table, $alias, 'types');
+        $keys   = self::filterFields($data, $types, $param);
+        $fields = self::buildFields($keys);
+        $values = self::buildValues($keys);
 
         if ($fields) {
             $q = "insert into `$table` ($fields) values ($values)";
@@ -124,28 +88,12 @@ class Table
                 console::log($q);
             }
 
-            if ($param['execute']) {
-                $prevCoding = Base::charSet($alias);
-                Base::charSet($alias, $coding);
-                try {
-                    $res = Base::prepare($q, $alias);
-                    Base::execute($res, $data);
-                    $id = $res->stmt()->insert_id;
-                    return $id;
-                } finally {
-                    if ($res) {
-                        $res->close();
-                    }
-                    if ($prevCoding) {
-                        Base::charSet($alias, $prevCoding);
-                    }
-                };
-            }
+            return self::execute($q, $data, $param, $alias, $coding, true);
         }
 
         return -1;
-
     }
+
     /**
      * Выполняет INSERT ... ON DUPLICATE KEY UPDATE
      * Если запись с таким ключом есть - обновит, если нет - создаст.
@@ -171,24 +119,10 @@ class Table
         $types  = Base::fieldsInfo($table, $alias, 'types');
         $INDEX  = self::getPrimary($table, $alias);
 
-        $fields = ''; // Часть для INSERT (поля)
-        $values = ''; // Часть для INSERT (значения)
-        $update = ''; // Часть для ON DUPLICATE KEY UPDATE
-
-        foreach ($data as $key => $val) {
-
-            if (isset($types[$key]) && self::_incexc($key, $param)) {
-
-                // Формируем части для вставки
-                $fields .= ($fields ? ',' : '') . "`$key`";
-                $values .= ($values ? ',' : '') . "?$key";
-
-                // Формируем часть для обновления (исключаем первичный ключ)
-                if ($key !== $INDEX) {
-                    $update .= ($update ? ',' : '') . "`$key`=?$key" ;
-                }
-            }
-        }
+        $keys   = self::filterFields($data, $types, $param);
+        $fields = self::buildFields($keys); // Часть для INSERT (поля)
+        $values = self::buildValues($keys); // Часть для INSERT (значения)
+        $update = self::buildUpdate($keys, $INDEX); // Часть для ON DUPLICATE KEY UPDATE
 
         if ($fields) {
 
@@ -201,25 +135,7 @@ class Table
                 console::log($q);
             }
 
-            if ($param['execute']) {
-                $prevCoding = Base::charSet($alias);
-                Base::charSet($alias, $coding);
-                try {
-                    $res = Base::prepare($q, $alias);
-                    Base::execute($res, $data);
-                    $id = $res->stmt()->insert_id;
-                    $res->close();
-                    return $id;
-                } finally {
-                    if ($res) {
-                        $res->close();
-                    }
-
-                    if ($prevCoding) {
-                        Base::charSet($alias, $prevCoding);
-                    }
-                };
-            }
+            return self::execute($q, $data, $param, $alias, $coding, true);
         }
 
         return -1;
@@ -275,6 +191,111 @@ class Table
             &&
             (empty($param['exclude']) || array_search($field, $param['exclude']) === false)
         );
+    }
+
+    /**
+     * Добавляет первичный ключ таблицы в список исключений ($param['exclude']).
+     */
+    private static function excludePrimary(array &$param, string $table, string $alias): void
+    {
+        $INDEX = self::getPrimary($table, $alias);
+        if (!empty($INDEX)) {
+            $param['exclude'][] = $INDEX;
+        }
+    }
+
+    /**
+     * Возвращает список полей из $data, прошедших проверку типов и фильтры include/exclude.
+     *
+     * @return string[]
+     */
+    private static function filterFields(array $data, array $types, array $param): array
+    {
+        $keys = [];
+        foreach ($data as $key => $val) {
+            if (isset($types[$key]) && self::_incexc($key, $param)) {
+                $keys[] = $key;
+            }
+        }
+        return $keys;
+    }
+
+    /** формирует набор для `set`: `key1`=?key1,`key2`=?key2 */
+    private static function buildSet(array $keys): string
+    {
+        $set = '';
+        foreach ($keys as $key) {
+            $set .= ($set ? ',' : '') . "`$key`=?$key";
+        }
+        return $set;
+    }
+
+    /** формирует список полей для insert: `key1`,`key2` */
+    private static function buildFields(array $keys): string
+    {
+        $fields = '';
+        foreach ($keys as $key) {
+            $fields .= ($fields ? ',' : '') . "`$key`";
+        }
+        return $fields;
+    }
+
+    /** формирует список значений для insert: ?key1,?key2 */
+    private static function buildValues(array $keys): string
+    {
+        $values = '';
+        foreach ($keys as $key) {
+            $values .= ($values ? ',' : '') . "?$key";
+        }
+        return $values;
+    }
+
+    /** формирует часть ON DUPLICATE KEY UPDATE, исключая первичный ключ: `key1`=?key1 */
+    private static function buildUpdate(array $keys, string $INDEX): string
+    {
+        $update = '';
+        foreach ($keys as $key) {
+            if ($key !== $INDEX) {
+                $update .= ($update ? ',' : '') . "`$key`=?$key";
+            }
+        }
+        return $update;
+    }
+
+    /**
+     * Выполняет подготовленный запрос с учетом кодировки соединения.
+     *
+     * @return int insert_id при $returnId = true, иначе -1
+     */
+    private static function execute(string $q, array $data, array $param, string $alias, string $coding, bool $returnId = false): int
+    {
+        $id = -1;
+
+        if (!$param['execute']) {
+            return $id;
+        }
+
+        $prevCoding = Base::charSet($alias);
+        Base::charSet($alias, $coding);
+
+        $res = null;
+        try {
+            $res = Base::prepare($q, $alias);
+            Base::execute($res, $data);
+
+            if ($returnId) {
+                $id = $res->stmt()->insert_id;
+            }
+        } finally {
+            if ($res) {
+                $res->close();
+            }
+            if ($prevCoding) {
+                Base::charSet($alias, $prevCoding);
+            }
+        }
+
+        return $id;
     }
 
 

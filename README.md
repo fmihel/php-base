@@ -49,7 +49,7 @@ Base::connect('localhost', 'user', 'pass', 'database', 'alias');
 $rows = Base::rows('select * from `users`', 'alias');
 ```
 
-Параметры подключения передаются в [`Base::connect()`](source/BaseCommon.php:22):
+Параметры подключения передаются в [`Base::connect()`](source/Base.php:53):
 
 | Параметр   | Описание                                        |
 |------------|-------------------------------------------------|
@@ -66,7 +66,7 @@ $rows = Base::rows('select * from `users`', 'alias');
 
 ## Класс Base
 
-Класс [`Base`](source/Base.php:22) — низкоуровневая обёртка над `mysqli`. Наследует абстрактный [`BaseCommon`](source/BaseCommon.php:8).
+Класс [`Base`](source/Base.php:23) — низкоуровневая обёртка над `mysqli`.
 
 ### Подключение / отключение
 
@@ -96,7 +96,7 @@ Base::charSet($alias, 'utf8mb4');
 Base::rows('select * from `users`', $alias, ['coding' => 'cp1251']);
 ```
 
-При установке кодировки соединение приводится к заданной, а предыдущая восстанавливается после выполнения операции. Значение по умолчанию — `utf8` (см. [`BaseCommon::$default`](source/BaseCommon.php:13)).
+При установке кодировки соединение приводится к заданной, а предыдущая восстанавливается после выполнения операции. Значение по умолчанию — `utf8` (см. [`Base::$default`](source/Base.php:31)).
 
 ### Низкоуровневые запросы
 
@@ -131,7 +131,7 @@ Base::first($ds);
 | `filter`   | функция обработки каждой строки (для `rows()`)                           |
 | `coding`   | временная кодировка соединения                                           |
 
-Если `default` не задан или равен [`Base::EXCEPTION`](source/BaseCommon.php:10) (значение `'-exception-'`), при пустом/ошибочном результате выбрасывается [`BaseException`](source/exceptions/BaseException.php).
+Если `default` не задан или равен [`Base::EXCEPTION`](source/Base.php:27) (значение `'-exception-'`), при пустом/ошибочном результате выбрасывается [`BaseException`](source/exceptions/BaseException.php).
 
 ```php
 // значение первого поля (или поля из param['field'])
@@ -340,7 +340,7 @@ $uuid = Table::uuid(36);    // стандартный UUID: xxxxxxxx-xxxx-4xxx-y
 | [`MethodIsNotDefined`](source/exceptions/MethodIsNotDefined.php) | вызов неопределённого метода                                   |
 | [`ParamNotDefined`](source/exceptions/ParamNotDefined.php)       | не задан обязательный параметр                                 |
 
-Значение по умолчанию [`Base::EXCEPTION`](source/BaseCommon.php:10) (`'-exception-'`) используется как маркер: если для выборки не задан `default` (или он равен этому маркеру), при пустом/ошибочном результате выбрасывается `BaseException`. Чтобы вместо исключения получить значение по умолчанию — передайте `['default' => ...]`.
+Значение по умолчанию [`Base::EXCEPTION`](source/Base.php:27) (`'-exception-'`) используется как маркер: если для выборки не задан `default` (или он равен этому маркеру), при пустом/ошибочном результате выбрасывается `BaseException`. Чтобы вместо исключения получить значение по умолчанию — передайте `['default' => ...]`.
 
 ## Тесты
 

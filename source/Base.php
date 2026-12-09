@@ -4,6 +4,7 @@ namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ParamNotDefined;
 use fmihel\console;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
@@ -19,13 +20,121 @@ require_once __DIR__.'/utils/fieldTypeAsPrepare.php';
  * а реальное соединение происходит в connection(), который вызывается
  * в начале каждого метода, требующего работу с базой.
  */
-class Base extends BaseCommon
+class Base
 {
     use Cache;
+
+    public const EXCEPTION = '-exception-';
+    public const UNDEFINED = '-undefined-';
+
+    // некотороые общии для всех методов значения по умолчанию
+    public static $default = [
+        'coding'  => 'utf8',
+        'default' => self::EXCEPTION
+        //'field'=>string
+        //'filter'=>function
+        //'default'=>any
+    ];
+
+    // персональные настройки для конкретных методов
+    protected static $defaultForMethods = [
+        'row'   => [],
+        'value' => [],
+        'rows'  => [],
+        'ds'    => []
+    ];
+
+    protected static $connections = []; //
 
     /** последняя перехваченная ошибка (для методов с $param['default']) */
     protected static $lastError = null;
 
+    /** сохранение данных в $connections , для подключения к базе в методе connection*/
+    public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
+    {
+        if (! isset(self::$connections[$alias])) {
+
+            self::$connections[$alias] = [
+                'server'      => $server,
+                'user'        => $user,
+                'pass'        => $pass,
+                'baseName'    => $baseName,
+                'alias'       => $alias,
+                'db'          => null,
+                'charset'     => null,
+                'transaction' => 0,
+                'port'        => null,
+                'socket'      => null,
+                'default'     => $default,
+            ];
+        }
+    }
+
+    /** признак что подключились */
+    public static function connected(string $alias): bool
+    {
+        return ! ! (self::$connections[$alias]['db'] ?? null);
+    }
+
+    /**
+     * Вычисляет значение поумолчанию любого метода, который использует $param
+     */
+    public static function option(string $key, array $param, string $alias, string $method = '')
+    {
+        if (array_key_exists($key, $param)) {
+            return $param[$key];
+        }
+        $methodDef = self::default($key, $method);
+        if ($methodDef !== self::UNDEFINED) {
+            return $methodDef;
+        }
+        if (array_key_exists($key, self::$connections[$alias]['default'])) {
+            return self::$connections[$alias]['default'][$key];
+        }
+        if (array_key_exists($key, self::$default)) {
+            return self::$default[$key];
+        }
+        throw new ParamNotDefined($key);
+    }
+
+    /**
+     * ::default(['coding'=>'utf8']) - установка общего значения
+     * ::default(['coding'=>'utf8'],'rows') - установка значения только для rows
+     * ::default('coding') - возврат общего значения
+     * ::default('coding','rows') - возврат общего значения
+     *
+     * ::default(['default'=>false]);
+     * ::default(['default'=>[]],'rows')
+     *
+    */
+    public static function default($NameOrSetParams, string $method = '')
+    {
+        $type = gettype($NameOrSetParams);
+        if ($type === 'string') {
+            $param = $NameOrSetParams;
+            if (empty($method)) {
+                return self::$default[$param] ?? self::UNDEFINED;
+            }
+            return self::$defaultForMethods[$method][$param] ?? self::UNDEFINED;
+        }
+
+        if ($type === 'array') {
+            $params = $NameOrSetParams;
+            if (empty($method)) {
+
+                self::$default = array_merge(self::$default, $params);
+
+            } else {
+                if (!isset(self::$defaultForMethods[$method])) {
+                    self::$defaultForMethods[$method] = [];
+                }
+
+                self::$defaultForMethods[$method] = array_merge(self::$defaultForMethods[$method], $params);
+            }
+
+        }
+        throw new BaseException('param must be string or array');
+    }
 
     // =========================================================================
     // Подключение / отключение
@@ -38,15 +147,15 @@ class Base extends BaseCommon
      */
     protected static function connection(string $alias)
     {
-        if (static::connected($alias)) {
+        if (self::connected($alias)) {
             return;
         }
 
-        if (! isset(static::$connections[$alias])) {
+        if (! isset(self::$connections[$alias])) {
             throw new BaseNotConnect($alias);
         }
 
-        $conn = &static::$connections[$alias];
+        $conn = &self::$connections[$alias];
 
         $db = mysqli_init();
         if ($db === false) {
@@ -68,9 +177,9 @@ class Base extends BaseCommon
 
         $conn['db'] = $db;
 
-        $coding = static::option('coding', [], $alias);
+        $coding = self::option('coding', [], $alias);
         if (!empty($coding)) {
-            static::_charSet($alias, $coding);
+            self::_charSet($alias, $coding);
         }
 
     }
@@ -78,13 +187,13 @@ class Base extends BaseCommon
     /** Закрывает соединение по алиасу и сбрасывает состояние */
     public static function disconnect(string $alias)
     {
-        if (static::connected($alias)) {
-            @mysqli_close(static::$connections[$alias]['db']);
+        if (self::connected($alias)) {
+            @mysqli_close(self::$connections[$alias]['db']);
         }
-        if (isset(static::$connections[$alias])) {
-            static::$connections[$alias]['db']          = null;
-            static::$connections[$alias]['charset']     = null;
-            static::$connections[$alias]['transaction'] = 0;
+        if (isset(self::$connections[$alias])) {
+            self::$connections[$alias]['db']          = null;
+            self::$connections[$alias]['charset']     = null;
+            self::$connections[$alias]['transaction'] = 0;
         }
 
         // сбрасываем кэш
@@ -97,17 +206,17 @@ class Base extends BaseCommon
      */
     public static function charSet(string $alias, $coding = null): string
     {
-        return (string) static::invoke(function () use ($alias, $coding) {
-            return static::_charSet($alias, $coding);
+        return (string) self::invoke(function () use ($alias, $coding) {
+            return self::_charSet($alias, $coding);
         }, $alias);
 
     }
 
     private static function _charSet(string $alias, $coding = null): string
     {
-        $conn = &static::$connections[$alias];
+        $conn = &self::$connections[$alias];
         if (empty($coding)) {
-            return $conn['charset'] ?? static::option('coding', [], $alias);
+            return $conn['charset'] ?? self::option('coding', [], $alias);
         }
 
         if ($conn['charset'] !== $coding) {
@@ -130,14 +239,14 @@ class Base extends BaseCommon
      */
     public static function query(string $sql, string $alias, array $param = [])
     {
-        return static::invoke(function () use ($sql, $alias, $param) {
+        return self::invoke(function () use ($sql, $alias, $param) {
 
-            $db = static::$connections[$alias]['db'];
+            $db = self::$connections[$alias]['db'];
 
             $result = @mysqli_query($db, $sql);
 
             if ($result === false) {
-                return static::defaultResult($param, $alias);
+                return self::defaultResult($param, $alias);
                 // throw new BaseException(mysqli_error($db), $alias);
             }
 
@@ -152,7 +261,7 @@ class Base extends BaseCommon
      */
     public static function ds(string $sql, string $alias, array $param = [])
     {
-        return static::query($sql, $alias, $param);
+        return self::query($sql, $alias, $param);
     }
 
     /** Читает очередную строку из $ds (ассоциативный массив) или null в конце */
@@ -187,27 +296,27 @@ class Base extends BaseCommon
      */
     public static function value(string $sql, string $alias, array $param = [])
     {
-        $result = static::tryQuery($sql, $alias, $param);
+        $result = self::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         try {
-            $row = static::read($result);
+            $row = self::read($result);
         } catch (\Exception $e) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         } finally {
             mysqli_free_result($result);
         }
 
         if (! is_array($row) || count($row) === 0) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         $field = $param['field'] ?? array_key_first($row);
 
-        return $row[$field] ?? static::defaultResult($param, $alias);
+        return $row[$field] ?? self::defaultResult($param, $alias);
 
 
 
@@ -220,23 +329,23 @@ class Base extends BaseCommon
      */
     public static function row(string $sql, string $alias, array $param = [])
     {
-        $result = static::tryQuery($sql, $alias, $param);
+        $result = self::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         try {
-            $row = static::read($result);
+            $row = self::read($result);
         } catch (\Exception $e) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         } finally {
             mysqli_free_result($result);
         }
 
 
         if (! is_array($row) || count($row) === 0) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         return $row;
@@ -260,10 +369,10 @@ class Base extends BaseCommon
             $param['default'] = [];
         }
 
-        $result = static::tryQuery($sql, $alias, $param);
+        $result = self::tryQuery($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         $filter = $param['filter'] ?? null;
@@ -271,7 +380,7 @@ class Base extends BaseCommon
         try {
 
             $i = 0;
-            while (($row = static::read($result)) !== null) {
+            while (($row = self::read($result)) !== null) {
 
                 if (is_callable($filter)) {
                     $row = $filter($row, $i);
@@ -282,13 +391,13 @@ class Base extends BaseCommon
                 $i++;
             }
         } catch (\Exception $e) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         } finally {
             mysqli_free_result($result);
         }
 
         if (count($out) === 0) {
-            return static::defaultResult($param, $alias);
+            return self::defaultResult($param, $alias);
         }
 
         return $out;
@@ -305,8 +414,8 @@ class Base extends BaseCommon
      */
     public static function startTransaction(string $alias)
     {
-        static::invoke(function () use ($alias) {
-            $conn = &static::$connections[$alias];
+        self::invoke(function () use ($alias) {
+            $conn = &self::$connections[$alias];
 
             if ($conn['transaction'] == 0) {
 
@@ -325,8 +434,8 @@ class Base extends BaseCommon
     /** Подтверждает транзакцию (COMMIT выполняется при обнулении счётчика) */
     public static function commit(string $alias)
     {
-        static::invoke(function () use ($alias) {
-            $conn = &static::$connections[$alias];
+        self::invoke(function () use ($alias) {
+            $conn = &self::$connections[$alias];
 
             if ($conn['transaction'] > 0) {
                 $conn['transaction']--;
@@ -348,8 +457,8 @@ class Base extends BaseCommon
     /** Откатывает транзакцию целиком и сбрасывает счётчик */
     public static function rollback(string $alias)
     {
-        static::invoke(function () use ($alias) {
-            $conn = &static::$connections[$alias];
+        self::invoke(function () use ($alias) {
+            $conn = &self::$connections[$alias];
 
             if ($conn['transaction'] > 0) {
                 $conn['transaction']--;
@@ -393,10 +502,10 @@ class Base extends BaseCommon
         $names = [];
         $style = PreparedStatement::STYLE_POSITION;
 
-        $sql = static::inject($template, $style, $names);
+        $sql = self::inject($template, $style, $names);
 
-        $stmt = static::invoke(function () use ($sql, $alias) {
-            $db = static::$connections[$alias]['db'];
+        $stmt = self::invoke(function () use ($sql, $alias) {
+            $db = self::$connections[$alias]['db'];
 
             $stmt = @mysqli_prepare($db, $sql);
             if ($stmt === false) {
@@ -464,11 +573,11 @@ class Base extends BaseCommon
     {
 
         $full = self::cache([__METHOD__,$alias,$table], function () use ($table, $alias) {
-            return static::rows(
+            return self::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,
                 [
-                    'default' => static::EXCEPTION,
+                    'default' => self::EXCEPTION,
                     'filter'  => function ($row) {
                         return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
                     }]
@@ -528,13 +637,13 @@ class Base extends BaseCommon
             mysqli_report(MYSQLI_REPORT_OFF);
         }
 
-        static::connection($alias);
+        self::connection($alias);
 
         $coding     = $param['coding'] ?? null;
         $prevCoding = false;
         if (!empty($coding)) {
-            $prevCoding = static::_charSet($alias);
-            static::_charSet($alias, $coding);
+            $prevCoding = self::_charSet($alias);
+            self::_charSet($alias, $coding);
         }
 
         try {
@@ -542,7 +651,7 @@ class Base extends BaseCommon
         } finally {
 
             if (!empty($prevCoding)) {
-                static::_charSet($alias, $prevCoding);
+                self::_charSet($alias, $prevCoding);
             }
 
             if ($prevMode !== MYSQLI_REPORT_OFF) {
@@ -560,11 +669,11 @@ class Base extends BaseCommon
     {
         try {
 
-            static::$lastError = null;
-            return static::query($sql, $alias, array_merge($param, ['default' => static::EXCEPTION]));
+            self::$lastError = null;
+            return self::query($sql, $alias, array_merge($param, ['default' => self::EXCEPTION]));
 
         } catch (BaseException $e) {
-            static::$lastError = $e;
+            self::$lastError = $e;
             return false;
         }
     }
@@ -575,12 +684,12 @@ class Base extends BaseCommon
      */
     private static function defaultResult(array $param, string $alias)
     {
-        $default = static::option('default', $param, $alias);
+        $default = self::option('default', $param, $alias);
 
         if ($default === self::EXCEPTION) {
-            if (static::$lastError instanceof BaseException) {
-                $error             = static::$lastError;
-                static::$lastError = null;
+            if (self::$lastError instanceof BaseException) {
+                $error           = self::$lastError;
+                self::$lastError = null;
                 throw $error;
             }
             throw new BaseException('empty result');
