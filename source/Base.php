@@ -36,13 +36,6 @@ class Base
         //'default'=>any
     ];
 
-    // персональные настройки для конкретных методов
-    protected static $defaultForMethods = [
-        'row'   => [],
-        'value' => [],
-        'rows'  => [],
-        'ds'    => []
-    ];
 
     protected static $connections = []; //
 
@@ -79,14 +72,10 @@ class Base
     /**
      * Вычисляет значение поумолчанию любого метода, который использует $param
      */
-    public static function option(string $key, array $param, string $alias, string $method = '')
+    public static function option(string $key, array $param, string $alias)
     {
         if (array_key_exists($key, $param)) {
             return $param[$key];
-        }
-        $methodDef = self::default($key, $method);
-        if ($methodDef !== self::UNDEFINED) {
-            return $methodDef;
         }
         if (array_key_exists($key, self::$connections[$alias]['default'])) {
             return self::$connections[$alias]['default'][$key];
@@ -95,45 +84,6 @@ class Base
             return self::$default[$key];
         }
         throw new ParamNotDefined($key);
-    }
-
-    /**
-     * ::default(['coding'=>'utf8']) - установка общего значения
-     * ::default(['coding'=>'utf8'],'rows') - установка значения только для rows
-     * ::default('coding') - возврат общего значения
-     * ::default('coding','rows') - возврат общего значения
-     *
-     * ::default(['default'=>false]);
-     * ::default(['default'=>[]],'rows')
-     *
-    */
-    public static function default($NameOrSetParams, string $method = '')
-    {
-        $type = gettype($NameOrSetParams);
-        if ($type === 'string') {
-            $param = $NameOrSetParams;
-            if (empty($method)) {
-                return self::$default[$param] ?? self::UNDEFINED;
-            }
-            return self::$defaultForMethods[$method][$param] ?? self::UNDEFINED;
-        }
-
-        if ($type === 'array') {
-            $params = $NameOrSetParams;
-            if (empty($method)) {
-
-                self::$default = array_merge(self::$default, $params);
-
-            } else {
-                if (!isset(self::$defaultForMethods[$method])) {
-                    self::$defaultForMethods[$method] = [];
-                }
-
-                self::$defaultForMethods[$method] = array_merge(self::$defaultForMethods[$method], $params);
-            }
-
-        }
-        throw new BaseException('param must be string or array');
     }
 
     // =========================================================================
