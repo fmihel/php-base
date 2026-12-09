@@ -269,13 +269,17 @@ class Base extends BaseCommon
         $filter = $param['filter'] ?? null;
 
         try {
+
+            $i = 0;
             while (($row = static::read($result)) !== null) {
+
                 if (is_callable($filter)) {
-                    $row = $filter($row);
+                    $row = $filter($row, $i);
                 }
                 if ($row !== null) {
                     $out[] = $row;
                 }
+                $i++;
             }
         } catch (\Exception $e) {
             return static::defaultResult($param, $alias);
@@ -422,6 +426,7 @@ class Base extends BaseCommon
 
         return $stmt->execute($FieldValues);
     }
+
 
     // =========================================================================
     // Информация о структуре таблиц

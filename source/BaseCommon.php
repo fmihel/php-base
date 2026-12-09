@@ -2,20 +2,33 @@
 
 namespace fmihel\base;
 
+use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\ParamNotDefined;
 
 /** абстрактный класс с методами к реализации */
 abstract class BaseCommon
 {
     public const EXCEPTION = '-exception-';
+    public const UNDEFINED = '-undefined-';
 
     // некотороые общии для всех методов значения по умолчанию
     public static $default = [
-        'coding' => 'utf8',
+        'coding'  => 'utf8',
+        'default' => self::EXCEPTION
         //'field'=>string
         //'filter'=>function
         //'default'=>any
     ];
+
+    // персональные настройки для конкретных методов
+    protected static $defaultForMethods = [
+        'row'   => [],
+        'value' => [],
+        'rows'  => [],
+        'ds'    => []
+    ];
+
+
     protected static $connections = []; //
 
     /** сохранение данных в $connections , для подключения к базе в методе connection*/
@@ -34,10 +47,7 @@ abstract class BaseCommon
                 'transaction' => 0,
                 'port'        => null,
                 'socket'      => null,
-                'default'     => array_merge([
-                    'default' => self::EXCEPTION,
-                    'coding'  => 'utf8',
-                ], $default),
+                'default'     => $default,
             ];
         }
     }
@@ -130,10 +140,14 @@ abstract class BaseCommon
     abstract public static function charSet(string $alias, $coding = null): string;
 
     /** вычисляет значение поумолчанию любого метода, который использует $param*/
-    public static function option(string $key, array $param, string $alias)
+    public static function option(string $key, array $param, string $alias, string $method = '')
     {
         if (array_key_exists($key, $param)) {
             return $param[$key];
+        }
+        $methodDef = static::default($key, $method);
+        if ($methodDef !== self::UNDEFINED) {
+            return $methodDef;
         }
         if (array_key_exists($key, static::$connections[$alias]['default'])) {
             return static::$connections[$alias]['default'][$key];
@@ -142,5 +156,44 @@ abstract class BaseCommon
             return static::$default[$key];
         }
         throw new ParamNotDefined($key);
+    }
+
+    /**
+     * ::default(['coding'=>'utf8']) - установка общего значения
+     * ::default(['coding'=>'utf8'],'rows') - установка значения только для rows
+     * ::default('coding') - возврат общего значения
+     * ::default('coding','rows') - возврат общего значения
+     *
+     * ::default(['default'=>false]);
+     * ::default(['default'=>[]],'rows')
+     *
+    */
+    public static function default($NameOrSetParams, string $method = '')
+    {
+        $type = gettype($NameOrSetParams);
+        if ($type === 'string') {
+            $param = $NameOrSetParams;
+            if (empty($method)) {
+                return static::$default[$param] ?? self::UNDEFINED;
+            }
+            return static::$defaultForMethods[$method][$param] ?? self::UNDEFINED;
+        }
+
+        if ($type === 'array') {
+            $params = $NameOrSetParams;
+            if (empty($method)) {
+
+                static::$default = array_merge(static::$default, $params);
+
+            } else {
+                if (!isset(static::$defaultForMethods[$method])) {
+                    static::$defaultForMethods[$method] = [];
+                }
+
+                static::$defaultForMethods[$method] = array_merge(static::$defaultForMethods[$method], $params);
+            }
+
+        }
+        throw new BaseException('param must be string or array');
     }
 }
