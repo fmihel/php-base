@@ -271,4 +271,47 @@ class InsertOrUpdateTest extends BaseTestCase
             'alias' => 'alias-not-connected-' . uniqid(),
         ]);
     }
+
+    /** Функциональное значение (EXPRESSION) применяется при обновлении существующей записи */
+    public function testExpressionUpdatesExistingRow(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            Table::insertOrUpdate([
+                'table' => 'users',
+                'data'  => ['ID_USER' => 1, 'AGE' => EXPRESSION('40 + 2')],
+                'alias' => $this->alias(),
+            ]);
+
+            $row = Base::row('select `AGE` from `users` where `ID_USER` = 1', $this->alias());
+            $this->assertEquals(42, $row['AGE']);
+        } finally {
+            Base::rollback($this->alias());
+        }
+    }
+
+    /** EXPRESSION подставляется и в VALUES, и в ON DUPLICATE KEY UPDATE, без плейсхолдера */
+    public function testExpressionInBothParts(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            $log = $this->captureLog(function () {
+                Table::insertOrUpdate([
+                    'table'   => 'users',
+                    'data'    => ['ID_USER' => 1, 'NAME' => 'expr-iou', 'AGE' => EXPRESSION('40 + 2')],
+                    'alias'   => $this->alias(),
+                    'log'     => true,
+                    'execute' => false,
+                ]);
+            });
+        } finally {
+            Base::rollback($this->alias());
+        }
+
+        $this->assertStringNotContainsString('?AGE', $log);
+        // выражение встречается дважды: в VALUES и в ON DUPLICATE KEY UPDATE
+        $this->assertSame(2, substr_count($log, '40 + 2'));
+    }
 }

@@ -31,6 +31,7 @@ composer require fmihel/php-base
   - [insertOrUpdate](#insertorupdate)
   - [getPrimary](#getprimary)
   - [uuid](#uuid)
+  - [Функциональные значения (EXPRESSION)](#функциональные-значения-expression)
 - [Обработка ошибок](#обработка-ошибок)
 
 ---
@@ -325,6 +326,38 @@ $uuid = Table::uuid();      // 32 символа
 $uuid = Table::uuid(8);     // 8 символов
 $uuid = Table::uuid(36);    // стандартный UUID: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
 ```
+
+### Функциональные значения (EXPRESSION)
+
+Любое значение в `data` можно обернуть в глобальную функцию `EXPRESSION()`, чтобы оно попало в результирующий SQL **как есть**, без параметризации (плейсхолдера). Это удобно для SQL-выражений: функций (`CURRENT_TIMESTAMP`, `NOW()`), вычислений по столбцу (`AGE = AGE + 1`) и т.п.
+
+Функции `EXPRESSION()`, `IS_EXPRESSION()`, `UN_EXPRESSION()` объявлены глобально (подключаются автоматически через Composer), вызывать их можно без namespace.
+
+```php
+use fmihel\base\Table;
+
+// обновление: `LAST_MODIFY` подставится как выражение
+Table::update([
+    'table' => 'users',
+    'data'  => ['LAST_MODIFY' => EXPRESSION('CURRENT_TIMESTAMP'), 'ID_USER' => 1],
+    'where' => '`ID_USER` = ?ID_USER',
+    'alias' => 'test',
+]);
+// update `users` set `LAST_MODIFY`=CURRENT_TIMESTAMP where `ID_USER` = 1
+
+// выражение может ссылаться на столбец таблицы
+Table::update([
+    'table' => 'users',
+    'data'  => ['AGE' => EXPRESSION('`AGE` + 1')],
+    'where' => '`ID_USER` = 1',
+    'alias' => 'test',
+]);
+// update `users` set `AGE`=`AGE` + 1 where `ID_USER` = 1
+```
+
+Поддерживается во всех методах записи: [`update()`](#update), [`insert()`](#insert) и [`insertOrUpdate()`](#insertorupdate) (для `insert` / `insertOrUpdate` выражение в `VALUES` вычисляется в контексте вставляемой строки, поэтому ссылки на другие столбцы этой строки недоступны — используйте функции и литералы).
+
+Обычные значения (не обёрнутые в `EXPRESSION()`) по-прежнему передаются через подготовленные выражения с автоматическим определением типа.
 
 ---
 

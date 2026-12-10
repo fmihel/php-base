@@ -20,7 +20,10 @@
     "autoload": {
         "psr-4": {
             "fmihel\\base\\": "source"
-        }
+        },
+        "files": [
+            "source/utils/EXPRESSION.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

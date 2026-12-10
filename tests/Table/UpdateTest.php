@@ -238,4 +238,49 @@ class UpdateTest extends BaseTestCase
             'alias' => 'alias-not-connected-' . uniqid(),
         ]);
     }
+
+    /** Функциональное значение (EXPRESSION) применяется в SET как есть */
+    public function testUpdateExpressionValue(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            Table::update([
+                'table' => 'users',
+                'data'  => ['AGE' => EXPRESSION('`AGE` + 5')],
+                'where' => '`ID_USER` = 1',
+                'alias' => $this->alias(),
+            ]);
+
+            $row = Base::row('select `AGE` from `users` where `ID_USER` = 1', $this->alias());
+            $this->assertEquals(28, $row['AGE']); // 23 + 5
+        } finally {
+            Base::rollback($this->alias());
+        }
+    }
+
+    /** EXPRESSION-поле попадает в SQL выражением, без плейсхолдера */
+    public function testUpdateExpressionNotParameterizedInLog(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            $log = $this->captureLog(function () {
+                Table::update([
+                    'table'   => 'users',
+                    'data'    => ['NAME' => 'zzz', 'AGE' => EXPRESSION('`AGE` + 1')],
+                    'where'   => '`ID_USER` = 1',
+                    'alias'   => $this->alias(),
+                    'log'     => true,
+                    'execute' => false,
+                ]);
+            });
+        } finally {
+            Base::rollback($this->alias());
+        }
+
+        $this->assertStringContainsString('`AGE`=`AGE` + 1', $log);
+        $this->assertStringNotContainsString('?AGE', $log);
+        $this->assertStringContainsString('`NAME`=?NAME', $log);
+    }
 }

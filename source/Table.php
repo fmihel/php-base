@@ -5,6 +5,11 @@ namespace fmihel\base;
 use fmihel\base\exceptions\BaseException;
 use fmihel\console;
 
+use function fmihel\base\utils\IS_EXPRESSION;
+use function fmihel\base\utils\UN_EXPRESSION;
+
+require_once __DIR__.'/utils/EXPRESSION.php';
+
 class Table
 {
     public static $lengthUUID = 32;
@@ -41,7 +46,7 @@ class Table
 
         $types = Base::fieldsInfo($table, $alias, 'types');
         $keys  = self::filterFields($data, $types, $param);
-        $set   = self::buildSet($keys);
+        $set   = self::buildSet($keys, $data);
 
         if ($set) {
             $q = "update `$table` set $set where $where";
@@ -50,7 +55,7 @@ class Table
                 console::log($q);
             }
 
-            self::execute($q, $data, $param, $alias, $coding);
+            self::execute($q, self::bindData($data), $param, $alias, $coding);
         }
     }
 
@@ -78,7 +83,7 @@ class Table
         $types  = Base::fieldsInfo($table, $alias, 'types');
         $keys   = self::filterFields($data, $types, $param);
         $fields = self::buildFields($keys);
-        $values = self::buildValues($keys);
+        $values = self::buildValues($keys, $data);
 
         if ($fields) {
             $q = "insert into `$table` ($fields) values ($values)";
@@ -86,7 +91,7 @@ class Table
                 console::log($q);
             }
 
-            return self::execute($q, $data, $param, $alias, $coding, true);
+            return self::execute($q, self::bindData($data), $param, $alias, $coding, true);
         }
 
         return -1;
@@ -119,8 +124,8 @@ class Table
 
         $keys   = self::filterFields($data, $types, $param);
         $fields = self::buildFields($keys); // Часть для INSERT (поля)
-        $values = self::buildValues($keys); // Часть для INSERT (значения)
-        $update = self::buildUpdate($keys, $INDEX); // Часть для ON DUPLICATE KEY UPDATE
+        $values = self::buildValues($keys, $data); // Часть для INSERT (значения)
+        $update = self::buildUpdate($keys, $data, $INDEX); // Часть для ON DUPLICATE KEY UPDATE
 
         if ($fields) {
 
@@ -133,7 +138,7 @@ class Table
                 console::log($q);
             }
 
-            return self::execute($q, $data, $param, $alias, $coding, true);
+            return self::execute($q, self::bindData($data), $param, $alias, $coding, true);
         }
 
         return -1;
@@ -233,12 +238,17 @@ class Table
         return $keys;
     }
 
-    /** формирует набор для `set`: `key1`=?key1,`key2`=?key2 */
-    private static function buildSet(array $keys): string
+    /**
+     * Формирует набор для `set`: `key1`=?key1,`key2`=?key2.
+     *
+     * Если значение поля обёрнуто в EXPRESSION(), оно подставляется в SQL
+     * как есть (без плейсхолдера): `key2`=CURRENT_TIMESTAMP.
+     */
+    private static function buildSet(array $keys, array $data): string
     {
         $set = '';
         foreach ($keys as $key) {
-            $set .= ($set ? ',' : '') . "`$key`=?$key";
+            $set .= ($set ? ',' : '') . "`$key`=" . self::valuePart($key, $data);
         }
         return $set;
     }
@@ -253,26 +263,67 @@ class Table
         return $fields;
     }
 
-    /** формирует список значений для insert: ?key1,?key2 */
-    private static function buildValues(array $keys): string
+    /**
+     * Формирует список значений для insert: ?key1,?key2.
+     *
+     * Если значение поля обёрнуто в EXPRESSION(), в SQL подставляется само
+     * выражение (без плейсхолдера): key1,CURRENT_TIMESTAMP.
+     */
+    private static function buildValues(array $keys, array $data): string
     {
         $values = '';
         foreach ($keys as $key) {
-            $values .= ($values ? ',' : '') . "?$key";
+            $values .= ($values ? ',' : '') . self::valuePart($key, $data);
         }
         return $values;
     }
 
-    /** формирует часть ON DUPLICATE KEY UPDATE, исключая первичный ключ: `key1`=?key1 */
-    private static function buildUpdate(array $keys, string $INDEX): string
+    /**
+     * Формирует часть ON DUPLICATE KEY UPDATE, исключая первичный ключ.
+     * Функциональные значения (EXPRESSION) подставляются как есть.
+     */
+    private static function buildUpdate(array $keys, array $data, string $INDEX): string
     {
         $update = '';
         foreach ($keys as $key) {
             if ($key !== $INDEX) {
-                $update .= ($update ? ',' : '') . "`$key`=?$key";
+                $update .= ($update ? ',' : '') . "`$key`=" . self::valuePart($key, $data);
             }
         }
         return $update;
+    }
+
+    /**
+     * Возвращает правая часть присваивания для поля:
+     *   - для обычного значения — именованный плейсхолдер `?key`;
+     *   - для значения, обёрнутого в EXPRESSION(), — само выражение (как есть).
+     */
+    private static function valuePart(string $key, array $data): string
+    {
+        if (isset($data[$key]) && IS_EXPRESSION($data[$key])) {
+            return (string) UN_EXPRESSION($data[$key]);
+        }
+        return "?$key";
+    }
+
+    /**
+     * Отбрасывает функциональные значения (EXPRESSION) из данных,
+     * передаваемых на привязку к плейсхолдерам.
+     *
+     * Все прочие ключи сохраняются как есть — в том числе используемые в
+     * $param['where'] (например `ID_USER` для `?ID_USER`). Лишние ключи
+     * безвредны: именованный стиль берёт значения только по именам
+     * плейсхолдеров шаблона.
+     */
+    private static function bindData(array $data): array
+    {
+        $out = [];
+        foreach ($data as $key => $val) {
+            if (!IS_EXPRESSION($val)) {
+                $out[$key] = $val;
+            }
+        }
+        return $out;
     }
 
     /**

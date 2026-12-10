@@ -256,4 +256,48 @@ class InsertTest extends BaseTestCase
             'alias' => 'alias-not-connected-' . uniqid(),
         ]);
     }
+
+    /** Функциональное значение (EXPRESSION) подставляется в VALUES как есть */
+    public function testInsertExpressionValue(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            $id = Table::insert([
+                'table' => 'users',
+                'data'  => ['NAME' => 'expr-insert', 'AGE' => EXPRESSION('40 + 2')],
+                'alias' => $this->alias(),
+            ]);
+
+            $row = Base::row('select `NAME`,`AGE` from `users` where `ID_USER` = ' . $id, $this->alias());
+            $this->assertSame('expr-insert', $row['NAME']);
+            $this->assertEquals(42, $row['AGE']);
+        } finally {
+            Base::rollback($this->alias());
+        }
+    }
+
+    /** EXPRESSION-поле попадает в SQL выражением, без плейсхолдера */
+    public function testInsertExpressionNotParameterizedInLog(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            $log = $this->captureLog(function () {
+                Table::insert([
+                    'table'   => 'users',
+                    'data'    => ['NAME' => 'expr-log', 'AGE' => EXPRESSION('40 + 2')],
+                    'alias'   => $this->alias(),
+                    'log'     => true,
+                    'execute' => false,
+                ]);
+            });
+        } finally {
+            Base::rollback($this->alias());
+        }
+
+        $this->assertStringContainsString('40 + 2', $log);
+        $this->assertStringNotContainsString('?AGE', $log);
+        $this->assertStringContainsString('?NAME', $log);
+    }
 }
