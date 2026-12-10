@@ -190,16 +190,20 @@ class Base
         return self::invoke(function () use ($sql, $alias, $param) {
 
             $db = self::$connections[$alias]['db'];
+            try {
+                $result = @mysqli_query($db, $sql);
 
-            $result = @mysqli_query($db, $sql);
+                if ($result === false) {
+                    throw new BaseException(mysqli_error($db), $alias);
+                };
 
-            if ($result === false) {
+            } catch (\Exception $e) {
+                self::$lastError = $e;
                 return self::defaultResult($param, $alias);
-                // throw new BaseException(mysqli_error($db), $alias);
             }
 
             return $result;
-        }, $alias);
+        }, $alias, $param);
     }
 
     /**
@@ -264,7 +268,7 @@ class Base
 
         $field = $param['field'] ?? array_key_first($row);
 
-        return $row[$field] ?? self::defaultResult($param, $alias);
+        return array_key_exists($field, $row) ? $row[$field] : self::defaultResult($param, $alias);
 
 
 
@@ -578,7 +582,11 @@ class Base
      */
     private static function invoke($method, string $alias, array $param = [])
     {
-        $driver   = new \mysqli_driver();
+        $driver = Cache::cache(['invoke'], function () {
+            return new \mysqli_driver();
+        });
+
+        // $driver   = new \mysqli_driver();
         $prevMode = $driver->report_mode;
 
         if ($prevMode !== MYSQLI_REPORT_OFF) {

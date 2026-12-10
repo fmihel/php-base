@@ -10,7 +10,7 @@ class Validate
         $fields = Base::fieldsInfo($table, $alias, 'short');
         $out    = [];
         foreach ($FieldValues as $key => $val) {
-            if (array_search($key, $fields) >= 0) {
+            if (array_search($key, $fields) !== false) {
                 $out[$key] = $val;
             }
         }

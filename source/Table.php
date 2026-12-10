@@ -59,7 +59,6 @@ class Table
         $param = array_merge([
             'table'   => '',      // имя таблицы
             'data'    => [],      // данные для ввода (именованый список)
-            'where'   => '1>0',   // условие
             'alias'   => '',      // база
             'coding'  => '',  // кодировка
             'exclude' => [],      // список исключаемых имен из списка data
@@ -159,7 +158,13 @@ class Table
         $alias = $param['alias'];
 
         $q = "delete from `$table` where $where";
-        Base::query($q, $alias);
+        if ($param['log']) {
+            console::log($q);
+        }
+
+        if ($param['execute']) {
+            Base::query($q, $alias);
+        }
 
     }
 
@@ -173,12 +178,21 @@ class Table
                     WHERE TABLE_SCHEMA = DATABASE()
                     AND TABLE_NAME = ?
                 AND CONSTRAINT_NAME = 'PRIMARY'";
-            $stmt = Base::prepare($q, $alias);
-            $r    = Base::execute($stmt, [$table]);
-            $row  = Base::read($r);
-            $id   = $row['COLUMN_NAME'] ?? '';
-            mysqli_free_result($r);
-            $stmt->close();
+
+            try {
+                $stmt = Base::prepare($q, $alias);
+                $r    = Base::execute($stmt, [$table]);
+                $row  = Base::read($r);
+                $id   = $row['COLUMN_NAME'] ?? '';
+
+            } finally {
+                if ($r) {
+                    mysqli_free_result($r);
+                }
+                if ($stmt) {
+                    $stmt->close();
+                }
+            }
             return $id;
         });
     }
