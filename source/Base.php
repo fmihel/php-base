@@ -22,8 +22,6 @@ require_once __DIR__.'/utils/fieldTypeAsPrepare.php';
  */
 class Base
 {
-    use Cache;
-
     public const EXCEPTION = '-exception-';
     public const UNDEFINED = '-undefined-';
 
@@ -147,7 +145,7 @@ class Base
         }
 
         // сбрасываем кэш
-        self::cache_clear();
+        Cache::free();
     }
 
     /**
@@ -522,7 +520,7 @@ class Base
     public static function fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array
     {
 
-        $full = self::cache([__METHOD__,$alias,$table], function () use ($table, $alias) {
+        $full = Cache::cache([__METHOD__,$alias,$table], function () use ($table, $alias) {
             return self::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,

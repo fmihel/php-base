@@ -2,7 +2,12 @@
 
 namespace fmihel\base;
 
-trait Cache
+/**
+ * Статический кэш значений.
+ *
+ * Используется для кэширования структуры таблиц и первичных ключей.
+ */
+class Cache
 {
     private static $caches = [];
 
@@ -17,19 +22,13 @@ trait Cache
         return self::$caches[$key];
     }
 
-    public static function cache_update(array $key, $data)
+    public static function update(array $key, $data)
     {
         $key                = serialize($key);
         self::$caches[$key] = $data;
     }
 
-    public static function cache_clear(array $key = [])
-    {
-        $key = serialize($key);
-        unset(self::$caches[$key]);
-    }
-
-    public static function cache_free()
+    public static function free()
     {
         self::$caches = [];
     }

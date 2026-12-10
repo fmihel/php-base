@@ -7,7 +7,6 @@ use fmihel\console;
 
 class Table
 {
-    use Cache;
     public static $lengthUUID = 32;
     public static $nameUUID   = 'UUID';
 
@@ -167,7 +166,7 @@ class Table
     /** получаем главный ключ таблицы */
     public static function getPrimary(string $table, string $alias): string
     {
-        return self::cache([__METHOD__,$table, $alias], function () use ($table, $alias) {
+        return Cache::cache([__METHOD__,$table, $alias], function () use ($table, $alias) {
 
             $q = "SELECT COLUMN_NAME
                     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
