@@ -1,6 +1,9 @@
 <?php
+
 /**
- * несколько вариантов результата поумолчани, на случай ошибок или несуществующего результата
+ * несколько вариантов результата поумолчани, на случай ошибок
+ * или несуществующего результата
+ * По умолчанию установлен режим Exception
  */
 
 use fmihel\base\Base;
@@ -11,18 +14,22 @@ require_once __DIR__ . '/../config.php';
 
 Base::connect(config['server'], config['user'], config['pass'], config['baseName'], config['alias']);
 
+function debugUsers()
+{
+    $rows = Base::rows("select * from `users` where 1>0", 'test');
+    console::table($rows);
+}
+
 try {
     $row = Base::row('select * from `users` where ID_USER = 5', 'test');
     console::log($row);
-
 } catch (\Exception $e) {
     console::log('exception');
 }
 
 try {
     $row = Base::row('select * from `users` where ID_USER = 5', 'test', ['default' => []]);
-    console::log($row);
-
+    console::log('result', $row);
 } catch (\Exception $e) {
     console::error($e);
 }
@@ -30,8 +37,22 @@ try {
 try {
     // error in syntax
     $rows = Base::rows('selecSSt * from `users` where ID_USER = 5', 'test');
-    console::log($rows);
+    console::log('result', $rows);
 
+} catch (\Exception $e) {
+    console::log('exception ');
+}
+
+try {
+    $res = Base::query('update `users` set NAME="-update-" where ID_USER=1', 'test');
+    console::log($res);
+} catch (\Exception $e) {
+    console::log('exception ');
+}
+
+try {
+    $res = Base::query('insert into `users` (NAME,AGE) value ("-insert-",444)', 'test');
+    console::log($res);
 } catch (\Exception $e) {
     console::log('exception ');
 }

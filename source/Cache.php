@@ -15,17 +15,11 @@ class Cache
     {
         $key = serialize($key);
 
-        if ($refresh || ! isset(self::$caches[$key])) {
+        if ($refresh || !array_key_exists($key, self::$caches)) {
             self::$caches[$key] = $callback();
         }
 
         return self::$caches[$key];
-    }
-
-    public static function update(array $key, $data)
-    {
-        $key                = serialize($key);
-        self::$caches[$key] = $data;
     }
 
     public static function free()

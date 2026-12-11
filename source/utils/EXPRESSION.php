@@ -22,22 +22,27 @@
 
 namespace fmihel\base\utils {
 
+    use fmihel\base\exceptions\BaseException;
+
     /** Оборачивает значение как функциональное (попадает в SQL как есть) */
     function EXPRESSION($value): array
     {
-        return [$value];
+        return ['-exp-' => $value];
     }
 
     /** Извлекает исходное значение из обёртки EXPRESSION */
     function UN_EXPRESSION(array $data)
     {
-        return $data[0];
+        if (isset($data['-exp-'])) {
+            return $data['-exp-'];
+        }
+        throw new BaseException('data is not EXPRESSION');
     }
 
     /** Проверяет, является ли значение функциональным (обёрнутым в EXPRESSION) */
     function IS_EXPRESSION($data): bool
     {
-        return gettype($data) === 'array';
+        return gettype($data) === 'array' && isset($data['-exp-']);
     }
 }
 

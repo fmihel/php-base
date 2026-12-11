@@ -406,7 +406,7 @@ class Base
 
     }
 
-    /** Откатывает транзакцию целиком и сбрасывает счётчик */
+    /** Стековая ф-ция откатывает транзакцию при обнулении счётчика */
     public static function rollback(string $alias)
     {
         self::invoke(function () use ($alias) {

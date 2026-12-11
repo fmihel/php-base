@@ -15,11 +15,11 @@ function fieldTypeAsPrepare(string $type): string
         return 's';
     }
 
-    if (($type === 'int') || ($type === 'integer') || ($type === 'i')) {
+    if (($type === 'int') || ($type === 'integer') || ($type === 'bigint') || ($type === 'smallint') || ($type === 'tinyint') || ($type === 'i')) {
         return 'i';
     }
 
-    if (($type === 'float') || ($type === 'double') || ($type === 'f') || ($type === 'd')) {
+    if (($type === 'float') || ($type === 'double') || ($type === 'f') || ($type === 'decimal') || ($type === 'd')) {
         return 'd';
     }
 
