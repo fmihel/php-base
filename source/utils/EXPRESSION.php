@@ -20,55 +20,27 @@
  * EXPRESSION(...) можно без указания namespace.
  */
 
-namespace fmihel\base\utils {
+namespace fmihel\base\utils;
 
-    use fmihel\base\exceptions\BaseException;
+use fmihel\base\exceptions\BaseException;
 
-    /** Оборачивает значение как функциональное (попадает в SQL как есть) */
-    function EXPRESSION($value): array
-    {
-        return ['-exp-' => $value];
-    }
-
-    /** Извлекает исходное значение из обёртки EXPRESSION */
-    function UN_EXPRESSION(array $data)
-    {
-        if (isset($data['-exp-'])) {
-            return $data['-exp-'];
-        }
-        throw new BaseException('data is not EXPRESSION');
-    }
-
-    /** Проверяет, является ли значение функциональным (обёрнутым в EXPRESSION) */
-    function IS_EXPRESSION($data): bool
-    {
-        return gettype($data) === 'array' && isset($data['-exp-']);
-    }
+/** Оборачивает значение как функциональное (попадает в SQL как есть) */
+function EXPRESSION($value): array
+{
+    return ['-exp-' => $value];
 }
 
-namespace {
-
-    if (!function_exists('EXPRESSION')) {
-        /** Оборачивает значение как функциональное (попадает в SQL как есть) */
-        function EXPRESSION($value): array
-        {
-            return \fmihel\base\utils\EXPRESSION($value);
-        }
+/** Извлекает исходное значение из обёртки EXPRESSION */
+function UN_EXPRESSION(array $data)
+{
+    if (isset($data['-exp-'])) {
+        return $data['-exp-'];
     }
+    throw new BaseException('data is not EXPRESSION');
+}
 
-    if (!function_exists('IS_EXPRESSION')) {
-        /** Проверяет, является ли значение функциональным (обёрнутым в EXPRESSION) */
-        function IS_EXPRESSION($data): bool
-        {
-            return \fmihel\base\utils\IS_EXPRESSION($data);
-        }
-    }
-
-    if (!function_exists('UN_EXPRESSION')) {
-        /** Извлекает исходное значение из обёртки EXPRESSION */
-        function UN_EXPRESSION(array $data)
-        {
-            return \fmihel\base\utils\UN_EXPRESSION($data);
-        }
-    }
+/** Проверяет, является ли значение функциональным (обёрнутым в EXPRESSION) */
+function IS_EXPRESSION($data): bool
+{
+    return gettype($data) === 'array' && isset($data['-exp-']);
 }

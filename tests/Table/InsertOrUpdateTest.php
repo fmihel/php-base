@@ -7,6 +7,8 @@ use fmihel\base\Table;
 use fmihel\base\exceptions\BaseNotConnect;
 use fmihel\base\test\BaseTestCase;
 
+use function fmihel\base\utils\EXPRESSION;
+
 /**
  * Тесты метода Table::insertOrUpdate().
  *
