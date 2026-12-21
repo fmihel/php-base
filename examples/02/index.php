@@ -1,4 +1,5 @@
 <?php
+
 /**
  * пример выполнеия запроса вставки
  */
@@ -16,6 +17,21 @@ try {
     $rows = Base::rows('select * from `users`', 'test');
     console::table($rows);
 
+    $value = Base::value('select NAME,AGE from `users` where ID_USER = 2', 'test', ['field' => 'AGE']);
+    console::log("value = $value");
+
+    $value = Base::value('select NAME,AGE from `users` where ID_USER = 2', 'test');
+    console::log("value = $value");
+
+    $value = Base::value('select NAME,AGE from `users` where ID_USER = 2', 'test', ['field' => 'BOB','default' => 'noname']);
+    console::log("value = $value");
+
+    $value = Base::value('select NAME,AGE from `users` where ID_USER = 20', 'test', ['default' => 'noname']);
+    console::log("value = $value");
+
+    $value = Base::value('selectz NAME,AGE from `users` where ID_USER = 20', 'test', ['default' => 'noname']);
+    console::log("value = $value");
+
 } catch (\Exception $e) {
-    console::error($e);
+    console::error('exception');
 }

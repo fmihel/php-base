@@ -28,17 +28,12 @@ class Base
     // некотороые общии для всех методов значения по умолчанию
     public static $default = [
         'coding'  => 'utf8',
-        'default' => self::EXCEPTION
-        //'field'=>string
-        //'filter'=>function
-        //'default'=>any
+        'default' => false, // только для ::value()
     ];
 
 
-    protected static $connections = []; //
+    public static $connections = []; //
 
-    /** последняя перехваченная ошибка (для методов с $param['default']) */
-    protected static $lastError = null;
 
     /** сохранение данных в $connections , для подключения к базе в методе connection*/
     public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
@@ -95,40 +90,48 @@ class Base
      */
     protected static function connection(string $alias)
     {
-        if (self::connected($alias)) {
-            return;
-        }
-
         if (! isset(self::$connections[$alias])) {
             throw new BaseNotConnect($alias);
         }
 
-        $conn = &self::$connections[$alias];
-
-        $db = mysqli_init();
-        if ($db === false) {
-            throw new BaseNotConnect($alias);
+        if (self::connected($alias)) {
+            return;
         }
 
-        $ok = @$db->real_connect(
-            $conn['server'],
-            $conn['user'],
-            $conn['pass'],
-            $conn['baseName'],
-            $conn['port'],
-            $conn['socket']
-        );
+        self::report_mode_story(MYSQLI_REPORT_OFF);
+        try {
 
-        if ($ok === false) {
-            throw new BaseNotConnect($alias);
+            $conn = &self::$connections[$alias];
+
+            $db = mysqli_init();
+            if ($db === false) {
+                throw new BaseNotConnect($alias);
+            }
+
+            $ok = @$db->real_connect(
+                $conn['server'],
+                $conn['user'],
+                $conn['pass'],
+                $conn['baseName'],
+                $conn['port'],
+                $conn['socket']
+            );
+
+            if ($ok === false) {
+                throw new BaseNotConnect($alias);
+            }
+
+            $conn['db'] = $db;
+
+            $coding = self::option('coding', [], $alias);
+            if (!empty($coding)) {
+                self::_charSet($alias, $coding);
+            }
+
+        } finally {
+            self::report_mode_restory();
         }
 
-        $conn['db'] = $db;
-
-        $coding = self::option('coding', [], $alias);
-        if (!empty($coding)) {
-            self::_charSet($alias, $coding);
-        }
 
     }
 
@@ -189,18 +192,8 @@ class Base
     {
         return self::invoke(function () use ($sql, $alias, $param) {
 
-            $db = self::$connections[$alias]['db'];
-            try {
-                $result = @mysqli_query($db, $sql);
-
-                if ($result === false) {
-                    throw new BaseException(mysqli_error($db), $alias);
-                };
-
-            } catch (\Exception $e) {
-                self::$lastError = $e;
-                return self::defaultResult($param, $alias);
-            }
+            $db     = self::$connections[$alias]['db'];
+            $result = mysqli_query($db, $sql);
 
             return $result;
         }, $alias, $param);
@@ -248,66 +241,60 @@ class Base
      */
     public static function value(string $sql, string $alias, array $param = [])
     {
-        $result = self::tryQuery($sql, $alias, $param);
+
+        $result = self::query($sql, $alias, $param);
+
+        $default = self::option('default', $param, $alias);
 
         if (! ($result instanceof \mysqli_result)) {
-            return self::defaultResult($param, $alias);
+            return $default;
         }
 
         try {
+
             $row = self::read($result);
-        } catch (\Exception $e) {
-            return self::defaultResult($param, $alias);
+
+            if (! is_array($row) || count($row) === 0) {
+                return $default;
+            }
+
+            $field = $param['field'] ?? array_key_first($row);
+
+            return array_key_exists($field, $row) ? $row[$field] : $default;
+
         } finally {
             mysqli_free_result($result);
         }
-
-        if (! is_array($row) || count($row) === 0) {
-            return self::defaultResult($param, $alias);
-        }
-
-        $field = $param['field'] ?? array_key_first($row);
-
-        return array_key_exists($field, $row) ? $row[$field] : self::defaultResult($param, $alias);
-
-
 
     }
 
     /**
      * Возвращает первую строку запроса.
-     * Если результат пустой/ошибочный — возвращает $param['default'],
-     * а если он не задан или равен self::EXCEPTION — бросает BaseException.
+     * Если результат пустой — возвращает [],
+     * В противном случае Exception
      */
-    public static function row(string $sql, string $alias, array $param = [])
+    public static function row(string $sql, string $alias, array $param = []): array
     {
-        $result = self::tryQuery($sql, $alias, $param);
+        $result = self::query($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return self::defaultResult($param, $alias);
+            return [];
         }
-
         try {
             $row = self::read($result);
-        } catch (\Exception $e) {
-            return self::defaultResult($param, $alias);
         } finally {
+
             mysqli_free_result($result);
         }
 
-
-        if (! is_array($row) || count($row) === 0) {
-            return self::defaultResult($param, $alias);
-        }
-
-        return $row;
+        return empty($row) ? [] : $row;
     }
 
     /**
      * Возвращает набор строк результата запроса.
      *
-     * Если результат пустой/ошибочный — возвращает $param['default'] (обычно []),
-     * а если он не задан или равен self::EXCEPTION — бросает BaseException.
+     * Если результат пустой — возвращает [],
+     * Ошибки - в противном случае Exception
      *
      * $param['filter'] может содержать функцию для форматирования каждой строки.
      * Функция принимает строку (асс. массив значений) и должна вернуть
@@ -315,25 +302,19 @@ class Base
      */
     public static function rows(string $sql, string $alias, array $param = []): array
     {
-        $out = [];
 
-        if (! array_key_exists('default', $param)) {
-            $param['default'] = [];
-        }
-
-        $result = self::tryQuery($sql, $alias, $param);
+        $result = self::query($sql, $alias, $param);
 
         if (! ($result instanceof \mysqli_result)) {
-            return self::defaultResult($param, $alias);
+            return [];
         }
 
+
+        $out    = [];
         $filter = $param['filter'] ?? null;
-
         try {
-
             $i = 0;
             while (($row = self::read($result)) !== null) {
-
                 if (is_callable($filter)) {
                     $row = $filter($row, $i);
                 }
@@ -342,14 +323,8 @@ class Base
                 }
                 $i++;
             }
-        } catch (\Exception $e) {
-            return self::defaultResult($param, $alias);
         } finally {
             mysqli_free_result($result);
-        }
-
-        if (count($out) === 0) {
-            return self::defaultResult($param, $alias);
         }
 
         return $out;
@@ -370,13 +345,7 @@ class Base
             $conn = &self::$connections[$alias];
 
             if ($conn['transaction'] == 0) {
-
-                if (@mysqli_begin_transaction($conn['db']) === false) {
-                    throw new BaseException(mysqli_error($conn['db']), $alias);
-                }
-                // if (@mysqli_query($conn['db'], 'START TRANSACTION') === false) {
-                //     throw new BaseException(mysqli_error($conn['db']), $alias);
-                // }
+                mysqli_begin_transaction($conn['db']);
             }
             $conn['transaction']++;
         }, $alias);
@@ -393,13 +362,7 @@ class Base
                 $conn['transaction']--;
 
                 if ($conn['transaction'] == 0) {
-
-                    if (@mysqli_commit($conn['db']) === false) {
-                        throw new BaseException(mysqli_error($conn['db']), $alias);
-                    }
-                    // if (@mysqli_query($conn['db'], 'COMMIT') === false) {
-                    //     throw new BaseException(mysqli_error($conn['db']), $alias);
-                    // }
+                    mysqli_commit($conn['db']);
                 }
             }
         }, $alias);
@@ -415,14 +378,8 @@ class Base
             if ($conn['transaction'] > 0) {
                 $conn['transaction']--;
                 if ($conn['transaction'] === 0) {
-
-                    if (@mysqli_rollback($conn['db']) === false) {
-                        throw new BaseException(mysqli_error($conn['db']), $alias);
-                    }
+                    mysqli_rollback($conn['db']);
                 }
-                // if (@mysqli_query($conn['db'], 'ROLLBACK') === false) {
-                //     throw new BaseException(mysqli_error($conn['db']), $alias);
-                // }
             }
         }, $alias);
 
@@ -458,13 +415,7 @@ class Base
 
         $stmt = self::invoke(function () use ($sql, $alias) {
             $db = self::$connections[$alias]['db'];
-
-            $stmt = @mysqli_prepare($db, $sql);
-            if ($stmt === false) {
-                throw new BaseException(mysqli_error($db), $alias);
-            }
-
-            return $stmt;
+            return mysqli_prepare($db, $sql);
         }, $alias);
 
         return new PreparedStatement($stmt, $alias, $style, $names);
@@ -582,76 +533,31 @@ class Base
      */
     private static function invoke($method, string $alias, array $param = [])
     {
-        $driver = Cache::cache(['invoke'], function () {
-            return new \mysqli_driver();
-        });
-
-        // $driver   = new \mysqli_driver();
-        $prevMode = $driver->report_mode;
-
-        if ($prevMode !== MYSQLI_REPORT_OFF) {
-            mysqli_report(MYSQLI_REPORT_OFF);
-        }
 
         self::connection($alias);
 
-        $coding     = $param['coding'] ?? null;
-        $prevCoding = false;
-        if (!empty($coding)) {
-            $prevCoding = self::_charSet($alias);
-            self::_charSet($alias, $coding);
-        }
-
+        self::report_mode_story(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
         try {
-            return $method();
+            $coding     = $param['coding'] ?? null;
+            $prevCoding = false;
+            if (!empty($coding)) {
+                $prevCoding = self::_charSet($alias);
+                self::_charSet($alias, $coding);
+            }
+
+            try {
+                return $method();
+            } finally {
+
+                if (!empty($prevCoding)) {
+                    self::_charSet($alias, $prevCoding);
+                }
+            }
+
         } finally {
-
-            if (!empty($prevCoding)) {
-                self::_charSet($alias, $prevCoding);
-            }
-
-            if ($prevMode !== MYSQLI_REPORT_OFF) {
-                mysqli_report($prevMode);
-            }
-        }
-    }
-
-    /**
-     * Безопасный query для методов с поддержкой default:
-     * при ошибке SQL возвращает false (перехватывая BaseException),
-     * чтобы вызвавший метод применил $param['default'].
-     */
-    private static function tryQuery(string $sql, string $alias, array $param)
-    {
-        try {
-
-            self::$lastError = null;
-            return self::query($sql, $alias, array_merge($param, ['default' => self::EXCEPTION]));
-
-        } catch (BaseException $e) {
-            self::$lastError = $e;
-            return false;
-        }
-    }
-
-    /**
-     * Разрешает значение по умолчанию для пустого/ошибочного результата.
-     * Если default не задан или равен self::EXCEPTION — бросает BaseException.
-     */
-    private static function defaultResult(array $param, string $alias)
-    {
-        $default = self::option('default', $param, $alias);
-
-        if ($default === self::EXCEPTION) {
-            if (self::$lastError instanceof BaseException) {
-                $error           = self::$lastError;
-                self::$lastError = null;
-                throw $error;
-            }
-            throw new BaseException('empty result');
+            self::report_mode_restory();
         }
 
-        return $default;
     }
 
     /**
@@ -701,6 +607,46 @@ class Base
         $style = PreparedStatement::STYLE_POSITION;
 
         return $template;
+    }
+
+
+    private static $prev_report_mode = [];
+    /**
+     *  устанавливает новый режим работы с ошибками
+     *  ф-ция стековая, для восстановления использовать
+     *  report_mode_restory
+     */
+    private static function report_mode_story(int $NEW_MODE)
+    {
+        $driver = Cache::cache(['report_mode_story'], function () {
+            return new \mysqli_driver();
+        });
+
+        $current                  = $driver->report_mode;
+        self::$prev_report_mode[] = $current;
+
+        if ($current !== $NEW_MODE) {
+            mysqli_report($NEW_MODE);
+        }
+
+    }
+
+    private static function report_mode_restory()
+    {
+        if (count(self::$prev_report_mode) === 0) {
+            throw new \Exception('overload method call');
+        }
+        $driver = Cache::cache(['report_mode_story'], function () {
+            return new \mysqli_driver();
+        });
+
+        $restory = array_pop(self::$prev_report_mode);
+        $current = $driver->report_mode;
+
+        if ($restory !== $current) {
+            mysqli_report($restory);
+        }
+
     }
 
 }

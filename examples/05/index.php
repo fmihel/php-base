@@ -1,4 +1,5 @@
 <?php
+
 /**
  * пример работы с транзакицями
  */
@@ -21,15 +22,18 @@ try {
 
     Base::query('update `users` set NAME = "CHANGE" where ID_USER=1', 'test');
 
-    //----------------------------------------------
-    Base::rollback('test');
-    //----------------------------------------------
+    // throw new \Exception('bebeb');
 
-    console::log('after');
-    $rows = Base::rows('select * from `users`', 'test');
-    console::table($rows);
+
+
+    Base::commit('test');
+
 
 } catch (\Exception $e) {
-    console::error($e);
+    console::error('exception');
     Base::rollback('test');
 }
+
+console::log('after');
+$rows = Base::rows('select * from `users`', 'test');
+console::table($rows);
