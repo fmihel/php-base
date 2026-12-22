@@ -3,12 +3,9 @@
 namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\exceptions\ParamNotDefined;
-use fmihel\base\exceptions\QueryException;
 use fmihel\base\exceptions\TransactionError;
-use fmihel\console;
-use Throwable;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
 
@@ -62,17 +59,23 @@ class Base
     /** Закрывает соединение по алиасу и сбрасывает состояние */
     public static function disconnect(string $alias)
     {
-        if (self::is_connected($alias)) {
-            @mysqli_close(self::$connections[$alias]['db']);
-        }
-        if (isset(self::$connections[$alias])) {
-            self::$connections[$alias]['db']          = null;
-            self::$connections[$alias]['charset']     = null;
-            self::$connections[$alias]['transaction'] = 0;
-        }
+        try {
+            if (self::is_connected($alias)) {
+                mysqli_close(self::$connections[$alias]['db']);
+            }
+            if (isset(self::$connections[$alias])) {
+                self::$connections[$alias]['db']          = null;
+                self::$connections[$alias]['charset']     = null;
+                self::$connections[$alias]['transaction'] = 0;
+            }
+            Cache::free();
+
+        } catch (\Throwable $th) {
+            throw new BaseException($th->getMessage(), $th->getCode(), $th);
+        };
+
 
         // сбрасываем кэш
-        Cache::free();
     }
 
     /** признак что подключились */
@@ -86,6 +89,10 @@ class Base
      */
     public static function option(string $key, array $param, string $alias)
     {
+        if (!isset(self::$connections[$alias])) {
+            throw new BaseException("alias $alias not define");
+        };
+
         if (array_key_exists($key, $param)) {
             return $param[$key];
         }
@@ -105,29 +112,23 @@ class Base
     /**
      * Реальное подключение к базе по алиасу.
      * Если соединение уже установлено — выходит сразу.
-     * При неудаче бросает BaseNotConnect.
+     * При неудаче бросает ConnectError.
      */
     private static function connection(string $alias)
     {
         if (! isset(self::$connections[$alias])) {
-            throw new BaseNotConnect($alias);
+            throw new ConnectError("$alias not defined");
         }
 
         if (self::is_connected($alias)) {
             return;
         }
 
-        self::report_mode_story(MYSQLI_REPORT_OFF);
         try {
-
             $conn = &self::$connections[$alias];
 
             $db = mysqli_init();
-            if ($db === false) {
-                throw new BaseNotConnect($alias);
-            }
-
-            $ok = @$db->real_connect(
+            $db->real_connect(
                 $conn['server'],
                 $conn['user'],
                 $conn['pass'],
@@ -136,19 +137,20 @@ class Base
                 $conn['socket']
             );
 
-            if ($ok === false) {
-                throw new BaseNotConnect($alias);
-            }
 
             $conn['db'] = $db;
 
             $coding = self::option('coding', [], $alias);
+
             if (!empty($coding)) {
                 self::_charSet($alias, $coding);
             }
 
-        } finally {
-            self::report_mode_restory();
+
+        } catch (\mysqli_sql_exception $e) {
+            throw new ConnectError("connect to $alias: ".mysqli_connect_error(), mysqli_connect_errno(), $e);
+        } catch (\Throwable $th) {
+            throw new ConnectError("error in ::connection($alias)", $th->getCode(), $th);
         }
 
 
@@ -188,21 +190,13 @@ class Base
     /**
      * Выполнение простого запроса (без шаблонов).
      * Возвращает mysqli_result для выборок, либо true для модифицирующих запросов.
-     * в случае ошибки генерит QueryException
      */
     public static function query(string $sql, string $alias, array $param = [])
     {
         return self::invoke(function () use ($sql, $alias, $param) {
-
-            try {
-
-                $db     = self::$connections[$alias]['db'];
-                $result = mysqli_query($db, $sql);
-                return $result;
-
-            } catch (\Throwable $th) {
-                throw new QueryException($th->getMessage());
-            };
+            $db     = self::$connections[$alias]['db'];
+            $result = mysqli_query($db, $sql);
+            return $result;
 
         }, $alias, $param);
     }
@@ -228,9 +222,37 @@ class Base
             }
 
         } catch (\Throwable $th) {
-            throw new BaseException($th->getMessage());
+            throw new BaseException($th->getMessage(), $th->getCode(), $th);
         }
         return null;
+    }
+
+    public static function free($ds)
+    {
+        try {
+
+            if ($ds instanceof \mysqli_result) {
+                mysqli_free_result($ds);
+            }
+
+        } catch (\Throwable $th) {
+            throw new BaseException($th->getMessage(), $th->getCode(), $th);
+        }
+    }
+
+    public static function each($ds, $callback)
+    {
+
+        if (!is_callable($callback)) {
+            throw new BaseException('no callable function');
+        }
+
+
+        while ($row = self::read($ds)) {
+            if ($callback($row) === false) {
+                break;
+            }
+        }
     }
 
     /** Перемещает указатель $ds на первую строку, возвращает $ds */
@@ -243,12 +265,14 @@ class Base
                 }
             }
         } catch (\Throwable $th) {
-            throw new BaseException($th->getMessage());
+            throw new BaseException($th->getMessage(), $th->getCode(), $th);
         }
 
         return $ds;
 
     }
+
+
 
     // =========================================================================
     // Высокоуровневые выборки (с поддержкой default / filter)
@@ -284,7 +308,7 @@ class Base
         } catch (BaseException $e) {
             throw $e;
         } catch (\Throwable $th) {
-            throw new BaseException($th->getMessage());
+            throw new BaseException($th->getMessage(), $th->getCode(), $th);
         } finally {
             mysqli_free_result($result);
         }
@@ -336,9 +360,13 @@ class Base
 
         try {
             $filter = $param['filter'] ?? null;
-            $i      = 0;
+            if (!is_callable($filter)) {
+                $filter = null;
+            };
+
+            $i = 0;
             while (($row = self::read($result)) !== null) {
-                if (is_callable($filter)) {
+                if ($filter) {
                     $row = $filter($row, $i);
                 }
                 if ($row !== null) {
@@ -390,11 +418,10 @@ class Base
                 $conn = &self::$connections[$alias];
 
                 if ($conn['transaction'] > 0) {
-                    $conn['transaction']--;
-
                     if ($conn['transaction'] == 0) {
                         mysqli_commit($conn['db']);
                     }
+                    $conn['transaction']--;
                 }
             } catch (\Throwable $th) {
                 throw new TransactionError("commit[$alias]: ".$th->getMessage());
@@ -514,14 +541,12 @@ class Base
      */
     public static function fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array
     {
-
         $full = Cache::cache([__METHOD__,$alias,$table], function () use ($table, $alias) {
             return self::rows(
                 'SHOW COLUMNS FROM `' . $table . '`',
                 $alias,
                 [
-                    'default' => self::EXCEPTION,
-                    'filter'  => function ($row) {
+                    'filter' => function ($row) {
                         return array_merge($row, ['prepare' => fieldTypeAsPrepare($row['Type'])]);
                     }]
             );
@@ -589,8 +614,8 @@ class Base
                 return $method();
             } catch (BaseException $e) {
                 throw $e;
-            } catch (Throwable $th) {
-                throw new BaseException($th->getMessage());
+            } catch (\Throwable $th) {
+                throw new BaseException($th->getMessage(), $th->getCode(), $th);
             } finally {
 
                 if (!empty($prevCoding)) {
@@ -653,7 +678,6 @@ class Base
         return $template;
     }
 
-
     private static $prev_report_mode = [];
     /**
      *  устанавливает новый режим работы с ошибками
@@ -662,7 +686,7 @@ class Base
      */
     private static function report_mode_story(int $NEW_MODE)
     {
-        $driver = Cache::cache(['report_mode_story'], function () {
+        $driver = Cache::cache([__METHOD__,'driver'], function () {
             return new \mysqli_driver();
         });
 
@@ -690,7 +714,8 @@ class Base
         if ($restory !== $current) {
             mysqli_report($restory);
         }
-
     }
+
+
 
 }

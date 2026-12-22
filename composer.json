@@ -15,7 +15,7 @@
     },
     "require-dev": {
         "phpunit/phpunit": "^9.5",
-        "fmihel/console-log": "^1.1"
+        "fmihel/console-log": "^1.8"
     },
     "autoload": {
         "psr-4": {

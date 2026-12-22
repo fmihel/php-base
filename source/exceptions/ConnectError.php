@@ -2,6 +2,6 @@
 
 namespace fmihel\base\exceptions;
 
-class QueryException extends BaseException
+class ConnectError extends BaseException
 {
 }

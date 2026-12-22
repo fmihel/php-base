@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7a82953b336e83f6d8bfe25f263cee04",
+    "content-hash": "1817902d6d0ddfa7577e89a8e3850f39",
     "packages": [],
     "packages-dev": [
         {
@@ -79,20 +79,17 @@
         },
         {
             "name": "fmihel/console-log",
-            "version": "v1.8.1",
+            "version": "v1.8.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/fmihel/console-log.git",
-                "reference": "80ffcf080f4ab0f012673c382a87ffcfce7d0a37"
+                "reference": "2149e5cf9172823f3c90b777c9f92b92b7f6e64f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/fmihel/console-log/zipball/80ffcf080f4ab0f012673c382a87ffcfce7d0a37",
-                "reference": "80ffcf080f4ab0f012673c382a87ffcfce7d0a37",
+                "url": "https://api.github.com/repos/fmihel/console-log/zipball/2149e5cf9172823f3c90b777c9f92b92b7f6e64f",
+                "reference": "2149e5cf9172823f3c90b777c9f92b92b7f6e64f",
                 "shasum": ""
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^8.5"
             },
             "type": "library",
             "autoload": {
@@ -113,9 +110,9 @@
             "description": "error,log,console,php,javascript,js,error_log,console.log,console.info",
             "support": {
                 "issues": "https://github.com/fmihel/console-log/issues",
-                "source": "https://github.com/fmihel/console-log/tree/v1.8.1"
+                "source": "https://github.com/fmihel/console-log/tree/v1.8.2"
             },
-            "time": "2025-09-23T06:12:29+00:00"
+            "time": "2026-12-22T11:59:53+00:00"
         },
         {
             "name": "myclabs/deep-copy",
