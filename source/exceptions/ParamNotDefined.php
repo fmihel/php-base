@@ -1,7 +1,8 @@
 <?php
+
 namespace fmihel\base\exceptions;
 
-class ParamNotDefined extends \Exception
+class ParamNotDefined extends BaseException
 {
     public function __construct(string $param)
     {

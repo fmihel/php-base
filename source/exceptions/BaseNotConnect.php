@@ -1,7 +1,8 @@
 <?php
+
 namespace fmihel\base\exceptions;
 
-class BaseNotConnect extends \Exception
+class BaseNotConnect extends BaseException
 {
     public function __construct(string $alias)
     {

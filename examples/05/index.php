@@ -11,12 +11,10 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../config.php';
 
 Base::connect(config['server'], config['user'], config['pass'], config['baseName'], config['alias']);
-
 try {
     Base::startTransaction('test');
 
-    console::line();
-    console::log('before');
+    console::log('before ---------------------------------');
     $rows = Base::rows('select * from `users`', 'test');
     console::table($rows);
 
@@ -24,16 +22,14 @@ try {
 
     // throw new \Exception('bebeb');
 
-
-
     Base::commit('test');
 
-
 } catch (\Exception $e) {
-    console::error('exception');
+    console::error('exception', $e->getMessage());
     Base::rollback('test');
 }
 
-console::log('after');
+
+console::log('itog -------------------------------------');
 $rows = Base::rows('select * from `users`', 'test');
 console::table($rows);

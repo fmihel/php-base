@@ -27,12 +27,6 @@ try {
     console::log('exception');
 }
 
-try {
-    $row = Base::row('select * from `users` where ID_USER = 5', 'test', ['default' => []]);
-    console::log('result', $row);
-} catch (\Exception $e) {
-    console::error($e);
-}
 
 try {
     // error in syntax
@@ -45,6 +39,14 @@ try {
 
 try {
     $res = Base::query('update `users` set NAME="-update-" where ID_USER=1', 'test');
+    console::log($res);
+} catch (\Exception $e) {
+    console::log('exception ');
+}
+
+try {
+    // обновление несуществующей записи
+    $res = Base::query('update `users` set NAME="-update-" where ID_USER=5', 'test');
     console::log($res);
 } catch (\Exception $e) {
     console::log('exception ');

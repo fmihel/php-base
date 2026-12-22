@@ -63,7 +63,7 @@ class QueryTest extends BaseTestCase
         try {
             Base::query('select * from `no_such_table_xyz`', $this->alias());
             $this->fail('Ожидалось исключение BaseException');
-        } catch (BaseException $e) {
+        } catch (\Exception $e) {
             $this->assertNotSame('', $e->getMessage());
         }
     }

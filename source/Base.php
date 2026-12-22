@@ -5,7 +5,10 @@ namespace fmihel\base;
 use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\BaseNotConnect;
 use fmihel\base\exceptions\ParamNotDefined;
+use fmihel\base\exceptions\QueryException;
+use fmihel\base\exceptions\TransactionError;
 use fmihel\console;
+use Throwable;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
 
@@ -35,7 +38,7 @@ class Base
     public static $connections = []; //
 
 
-    /** сохранение данных в $connections , для подключения к базе в методе connection*/
+    /** сохранение данных в $connections , для подключения к базе в методе connection (ленивое подключение)*/
     public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
     {
         if (! isset(self::$connections[$alias])) {
@@ -56,14 +59,30 @@ class Base
         }
     }
 
+    /** Закрывает соединение по алиасу и сбрасывает состояние */
+    public static function disconnect(string $alias)
+    {
+        if (self::is_connected($alias)) {
+            @mysqli_close(self::$connections[$alias]['db']);
+        }
+        if (isset(self::$connections[$alias])) {
+            self::$connections[$alias]['db']          = null;
+            self::$connections[$alias]['charset']     = null;
+            self::$connections[$alias]['transaction'] = 0;
+        }
+
+        // сбрасываем кэш
+        Cache::free();
+    }
+
     /** признак что подключились */
-    public static function connected(string $alias): bool
+    public static function is_connected(string $alias): bool
     {
         return ! ! (self::$connections[$alias]['db'] ?? null);
     }
 
     /**
-     * Вычисляет значение поумолчанию любого метода, который использует $param
+     * Вычисляет значение по умолчанию любого метода, который использует $param
      */
     public static function option(string $key, array $param, string $alias)
     {
@@ -88,13 +107,13 @@ class Base
      * Если соединение уже установлено — выходит сразу.
      * При неудаче бросает BaseNotConnect.
      */
-    protected static function connection(string $alias)
+    private static function connection(string $alias)
     {
         if (! isset(self::$connections[$alias])) {
             throw new BaseNotConnect($alias);
         }
 
-        if (self::connected($alias)) {
+        if (self::is_connected($alias)) {
             return;
         }
 
@@ -135,22 +154,6 @@ class Base
 
     }
 
-    /** Закрывает соединение по алиасу и сбрасывает состояние */
-    public static function disconnect(string $alias)
-    {
-        if (self::connected($alias)) {
-            @mysqli_close(self::$connections[$alias]['db']);
-        }
-        if (isset(self::$connections[$alias])) {
-            self::$connections[$alias]['db']          = null;
-            self::$connections[$alias]['charset']     = null;
-            self::$connections[$alias]['transaction'] = 0;
-        }
-
-        // сбрасываем кэш
-        Cache::free();
-    }
-
     /**
      * Устанавливает кодировку соединения Если $coding !== null
      * Возвращает текущую кодировку.
@@ -171,9 +174,7 @@ class Base
         }
 
         if ($conn['charset'] !== $coding) {
-            if (@mysqli_set_charset($conn['db'], $coding) === false) {
-                throw new BaseException(mysqli_error($conn['db']), $alias);
-            }
+            mysqli_set_charset($conn['db'], $coding);
             $conn['charset'] = $coding;
         }
         return $coding;
@@ -187,15 +188,22 @@ class Base
     /**
      * Выполнение простого запроса (без шаблонов).
      * Возвращает mysqli_result для выборок, либо true для модифицирующих запросов.
+     * в случае ошибки генерит QueryException
      */
     public static function query(string $sql, string $alias, array $param = [])
     {
         return self::invoke(function () use ($sql, $alias, $param) {
 
-            $db     = self::$connections[$alias]['db'];
-            $result = mysqli_query($db, $sql);
+            try {
 
-            return $result;
+                $db     = self::$connections[$alias]['db'];
+                $result = mysqli_query($db, $sql);
+                return $result;
+
+            } catch (\Throwable $th) {
+                throw new QueryException($th->getMessage());
+            };
+
         }, $alias, $param);
     }
 
@@ -212,9 +220,15 @@ class Base
     /** Читает очередную строку из $ds (ассоциативный массив) или null в конце */
     public static function read($ds)
     {
-        if ($ds instanceof \mysqli_result) {
-            $row = mysqli_fetch_assoc($ds);
-            return $row === false ? null : $row;
+        try {
+
+            if ($ds instanceof \mysqli_result) {
+                $row = mysqli_fetch_assoc($ds);
+                return $row === false ? null : $row;
+            }
+
+        } catch (\Throwable $th) {
+            throw new BaseException($th->getMessage());
         }
         return null;
     }
@@ -222,12 +236,18 @@ class Base
     /** Перемещает указатель $ds на первую строку, возвращает $ds */
     public static function first($ds)
     {
-        if ($ds instanceof \mysqli_result) {
-            if (mysqli_num_rows($ds) > 0) {
-                mysqli_data_seek($ds, 0);
+        try {
+            if ($ds instanceof \mysqli_result) {
+                if (mysqli_num_rows($ds) > 0) {
+                    mysqli_data_seek($ds, 0);
+                }
             }
+        } catch (\Throwable $th) {
+            throw new BaseException($th->getMessage());
         }
+
         return $ds;
+
     }
 
     // =========================================================================
@@ -236,8 +256,7 @@ class Base
 
     /**
      * Возвращает значение первого поля из запроса (или поля $param['field']).
-     * Если результат пустой/ошибочный — возвращает $param['default'],
-     * а если он не задан или равен self::EXCEPTION — бросает BaseException.
+     * Если результат пустой — возвращает $param['default'],
      */
     public static function value(string $sql, string $alias, array $param = [])
     {
@@ -262,6 +281,10 @@ class Base
 
             return array_key_exists($field, $row) ? $row[$field] : $default;
 
+        } catch (BaseException $e) {
+            throw $e;
+        } catch (\Throwable $th) {
+            throw new BaseException($th->getMessage());
         } finally {
             mysqli_free_result($result);
         }
@@ -271,7 +294,7 @@ class Base
     /**
      * Возвращает первую строку запроса.
      * Если результат пустой — возвращает [],
-     * В противном случае Exception
+     * В противном случае BaseException
      */
     public static function row(string $sql, string $alias, array $param = []): array
     {
@@ -283,7 +306,6 @@ class Base
         try {
             $row = self::read($result);
         } finally {
-
             mysqli_free_result($result);
         }
 
@@ -294,11 +316,12 @@ class Base
      * Возвращает набор строк результата запроса.
      *
      * Если результат пустой — возвращает [],
-     * Ошибки - в противном случае Exception
+     * В противном случае Exception
      *
      * $param['filter'] может содержать функцию для форматирования каждой строки.
      * Функция принимает строку (асс. массив значений) и должна вернуть
      * изменённую строку, либо null — тогда строка не попадёт в результат.
+     * Если filter сгенерит Exception то он без изменений пойдет наверх
      */
     public static function rows(string $sql, string $alias, array $param = []): array
     {
@@ -309,11 +332,11 @@ class Base
             return [];
         }
 
+        $out = [];
 
-        $out    = [];
-        $filter = $param['filter'] ?? null;
         try {
-            $i = 0;
+            $filter = $param['filter'] ?? null;
+            $i      = 0;
             while (($row = self::read($result)) !== null) {
                 if (is_callable($filter)) {
                     $row = $filter($row, $i);
@@ -323,6 +346,7 @@ class Base
                 }
                 $i++;
             }
+
         } finally {
             mysqli_free_result($result);
         }
@@ -342,12 +366,18 @@ class Base
     public static function startTransaction(string $alias)
     {
         self::invoke(function () use ($alias) {
-            $conn = &self::$connections[$alias];
+            try {
+                $conn = &self::$connections[$alias];
 
-            if ($conn['transaction'] == 0) {
-                mysqli_begin_transaction($conn['db']);
+                if ($conn['transaction'] == 0) {
+                    mysqli_begin_transaction($conn['db']);
+                }
+                $conn['transaction']++;
+
+            } catch (\Throwable $th) {
+                throw new TransactionError("startTransaction[$alias]: ".$th->getMessage());
             }
-            $conn['transaction']++;
+
         }, $alias);
 
     }
@@ -356,14 +386,18 @@ class Base
     public static function commit(string $alias)
     {
         self::invoke(function () use ($alias) {
-            $conn = &self::$connections[$alias];
+            try {
+                $conn = &self::$connections[$alias];
 
-            if ($conn['transaction'] > 0) {
-                $conn['transaction']--;
+                if ($conn['transaction'] > 0) {
+                    $conn['transaction']--;
 
-                if ($conn['transaction'] == 0) {
-                    mysqli_commit($conn['db']);
+                    if ($conn['transaction'] == 0) {
+                        mysqli_commit($conn['db']);
+                    }
                 }
+            } catch (\Throwable $th) {
+                throw new TransactionError("commit[$alias]: ".$th->getMessage());
             }
         }, $alias);
 
@@ -373,14 +407,20 @@ class Base
     public static function rollback(string $alias)
     {
         self::invoke(function () use ($alias) {
-            $conn = &self::$connections[$alias];
+            try {
 
-            if ($conn['transaction'] > 0) {
-                $conn['transaction']--;
-                if ($conn['transaction'] === 0) {
-                    mysqli_rollback($conn['db']);
+                $conn = &self::$connections[$alias];
+
+                if ($conn['transaction'] > 0) {
+                    $conn['transaction']--;
+                    if ($conn['transaction'] === 0) {
+                        mysqli_rollback($conn['db']);
+                    }
                 }
+            } catch (\Throwable $th) {
+                throw new TransactionError("rollback[$alias]: ".$th->getMessage());
             }
+
         }, $alias);
 
     }
@@ -547,6 +587,10 @@ class Base
 
             try {
                 return $method();
+            } catch (BaseException $e) {
+                throw $e;
+            } catch (Throwable $th) {
+                throw new BaseException($th->getMessage());
             } finally {
 
                 if (!empty($prevCoding)) {
