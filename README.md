@@ -37,7 +37,7 @@ try {
 } catch (ConnectError $e) {
     // не удалось подключиться к базе
 } catch (BaseException $e) {
-    // ошибка SQL / пустой результат
+    // ошибка SQL 
 }
 ```
 
@@ -63,27 +63,32 @@ try {
 
 ### Публичные методы
 
-| Имя и интерфейс | Возвращаемый результат | Описание |
-|-----------------|------------------------|----------|
-| [`connect(array $config)`](source/Base.php:40) | `void` | Сохраняет параметры подключения по алиасу (реального соединения ещё нет). |
-| [`disconnect(string $alias)`](source/Base.php:63) | `void` | Закрывает соединение по алиасу и сбрасывает кэш. |
-| [`is_connected(string $alias): bool`](source/Base.php:86) | `bool` | Признак того, что соединение установлено. |
-| [`option(string $key, array $param, string $alias)`](source/Base.php:94) | `mixed` | Вычисляет значение параметра `$key`: из `$param`, затем из `default` соединения, затем из [`Base::$default`](source/Base.php:29). |
-| [`charSet(string $alias, $coding = null): string`](source/Base.php:170) | `string` | Без `$coding` — возвращает текущую кодировку; с `$coding` — устанавливает её. |
-| [`query(string $sql, string $alias, array $param = [])`](source/Base.php:201) | `mysqli_result\|bool` | Простой запрос без шаблонов: `mysqli_result` для выборок, `true` для модифицирующих. |
-| [`ds(string $sql, string $alias, array $param = [])`](source/Base.php:216) | `mysqli_result` | Возвращает DataSet для перебора строк через `read()`. |
-| [`read($ds)`](source/Base.php:222) | `array\|null` | Читает очередную строку DataSet (асс. массив) или `null` в конце. |
-| [`free($ds)`](source/Base.php:237) | `void` | Освобождает ресурс результата. |
-| [`first($ds)`](source/Base.php:251) | `mixed` | Перемещает указатель DataSet на первую строку, возвращает сам `$ds`. |
-| [`value(string $sql, string $alias, array $param = [])`](source/Base.php:277) | `mixed` | Значение первого поля (или поля `$param['field']`); при пустом/ошибочном результате — `$param['default']`. |
-| [`row(string $sql, string $alias, array $param = []): array`](source/Base.php:315) | `array` | Первая строка запроса или `[]`. |
-| [`rows(string $sql, string $alias, array $param = []): array`](source/Base.php:342) | `array` | Набор строк; поддерживает `$param['filter']`. |
-| [`startTransaction(string $alias)`](source/Base.php:386) | `void` | Открывает транзакцию (поддерживает вложенность через счётчик). |
-| [`commit(string $alias)`](source/Base.php:406) | `void` | Подтверждает транзакцию (COMMIT при обнулении счётчика). |
-| [`rollback(string $alias)`](source/Base.php:428) | `void` | Откатывает транзакцию (ROLLBACK при обнулении счётчика). |
-| [`prepare(string $template, string $alias): PreparedStatement`](source/Base.php:472) | [`PreparedStatement`](source/PreparedStatement.php:20) | Подготавливает запрос; стиль и порядок плейсхолдеров фиксируются здесь. |
-| [`execute($stmt, array $FieldValues)`](source/Base.php:496) | `mysqli_result\|bool` | Привязывает значения и выполняет подготовленный запрос. |
-| [`fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array`](source/Base.php:538) | `array` | Информация о полях таблицы в форме `$infoType`. |
+| Имя функции | Параметры | Результат и описание |
+|-------------|-----------|----------------------|
+|Функции соединения|||
+| [`connect()`](source/Base.php:40) | `array $config` — параметры подключения[ `server`=>string, `user`=>string, `pass`=>string, `baseName`=>string, `alias`=>string, `charset`/`coding`=>string, `port`=>int, `socket`=>int, `default`=>array ] | `void`. Сохраняет параметры подключения по алиасу (реального соединения ещё нет). |
+| [`disconnect()`](source/Base.php:63) | `string $alias` — алиас соединения | `void`. Закрывает соединение по алиасу и сбрасывает кэш. |
+| [`is_connected()`](source/Base.php:86) | `string $alias` — алиас соединения | `bool`. Признак того, что соединение установлено. |
+| [`charSet()`](source/Base.php:170) | `string $alias` — алиас;<br> `$coding = null` — кодировка (если `null` — только чтение) | `string`. Без `$coding` — возвращает текущую кодировку; с `$coding` — устанавливает её. |
+|Низкоуровневые запросы|||
+| [`query()`](source/Base.php:201) | `string $sql` — SQL-запрос;<br> `string $alias` — алиас;<br> `array $param = []` — параметры (в т.ч. `coding`) | `mysqli_result\|bool`. Простой запрос без шаблонов: `mysqli_result` для выборок, `true` для модифицирующих. |
+| [`ds()`](source/Base.php:216) | `string $sql` — SQL-запрос; `string $alias` — алиас; `array $param = []` — параметры | `mysqli_result`. DataSet для перебора строк через `read()`. |
+| [`read()`](source/Base.php:222) | `$ds` — DataSet (`mysqli_result`) | `array\|null`. Очередная строка (асс. массив) или `null` в конце. |
+| [`free()`](source/Base.php:237) | `$ds` — DataSet (`mysqli_result`) | `void`. Освобождает ресурс результата. |
+| [`first()`](source/Base.php:251) | `$ds` — DataSet (`mysqli_result`) | `mixed`. Перемещает указатель на первую строку, возвращает сам `$ds`. |
+|Высокоуровневые выборки|||
+| [`value()`](source/Base.php:277) | `string $sql` — SQL-запрос;<br> `string $alias` — алиас;<br> `array $param = []` — параметры (`default`, `field`, `coding`) | `mixed`. Значение первого поля (или поля `$param['field']`); при пустом/ошибочном результате — `$param['default']`. |
+| [`row()`](source/Base.php:315) | `string $sql` — SQL-запрос;<br> `string $alias` — алиас;<br> `array $param = []` — параметры | `array`. Первая строка запроса или `[]`. |
+| [`rows()`](source/Base.php:342) | `string $sql` — SQL-запрос;<br> `string $alias` — алиас;<br> `array $param = []` — параметры (в т.ч. `filter`) | `array`. Набор строк; поддерживает фильтрацию через `$param['filter']`. |
+|Транзакции|||
+| [`startTransaction()`](source/Base.php:386) | `string $alias` — алиас соединения | `void`. Открывает транзакцию (поддерживает вложенность через счётчик). |
+| [`commit()`](source/Base.php:406) | `string $alias` — алиас соединения | `void`. Подтверждает транзакцию (COMMIT при обнулении счётчика). |
+| [`rollback()`](source/Base.php:428) | `string $alias` — алиас соединения | `void`. Откатывает транзакцию (ROLLBACK при обнулении счётчика). |
+|Подготовленные запросы|||
+| [`prepare()`](source/Base.php:472) | `string $template` — шаблон запроса;<br> `string $alias` — алиас соединения | [`PreparedStatement`](source/PreparedStatement.php:20). Подготавливает запрос; стиль и порядок плейсхолдеров фиксируются здесь. |
+| [`execute()`](source/Base.php:496) | `$stmt` — [`PreparedStatement`](source/PreparedStatement.php:20);<br> `array $FieldValues` — значения для привязки | `mysqli_result\|bool`. Привязывает значения и выполняет подготовленный запрос. |
+|утилиты|||
+| [`fieldsInfo()`](source/Base.php:538) | `string $table` — имя таблицы;<br> `string $alias` — алиас;<br> `string $infoType = 'short'` — форма результата;<br> `bool $refresh = false` — перечитать минуя кэш | `array`. Информация о полях таблицы в форме `$infoType`. |
 
 ### Публичные константы и свойства
 
@@ -133,14 +138,21 @@ Table::$nameUUID   = 'UUID';
 
 ### Публичные методы
 
-| Имя и интерфейс | Возвращаемый результат | Описание |
-|-----------------|------------------------|----------|
-| [`update(array $param)`](source/Table.php:20) | `void` | Обновляет записи таблицы. `where` обязателен. Первичный ключ автоматически исключается из `data`. |
-| [`insert(array $param)`](source/Table.php:62) | `int` | Вставляет запись. Возвращает `insert_id` или `-1`. Первичный ключ автоматически исключается. |
-| [`insertOrUpdate(array $param)`](source/Table.php:104) | `int` | `INSERT ... ON DUPLICATE KEY UPDATE`: обновит существующую запись или создаст новую. Возвращает `insert_id` или `-1`. |
-| [`delete(array $param)`](source/Table.php:147) | `void` | Удаляет записи по `where` (обязателен). |
-| [`getPrimary(string $table, string $alias): string`](source/Table.php:177) | `string` | Имя первичного ключа таблицы (пустая строка, если ключа нет). Результат кэшируется. |
-| [`uuid(int $count = -1)`](source/Table.php:370) | `string` | Генерирует UUID (v4): при `$count < 36` — компактный код без дефисов, при `$count >= 36` — стандартный UUID с дефисами. |
+#### Запись данных
+
+| Имя функции | Параметры | Результат и описание |
+|-------------|-----------|----------------------|
+| [`update()`](source/Table.php:20) | `array $param`=[`table`, `data`, `where` (обязателен), `alias`, `coding`, `exclude`, `include`, `log`, `execute`] | `void`. Обновляет записи таблицы. Первичный ключ автоматически исключается из `data`. |
+| [`insert()`](source/Table.php:62) | `array $param`=[`table`, `data`, `alias`, `coding`, `exclude`, `include`, `log`, `execute`] | `int`. Вставляет запись и возвращает `insert_id` или `-1`. Первичный ключ автоматически исключается. |
+| [`insertOrUpdate()`](source/Table.php:104) | `array $param`=[`table`, `data`, `alias`, `coding`, `exclude`, `include`, `log`, `execute`]  | `int`. `INSERT ... ON DUPLICATE KEY UPDATE`: обновит существующую запись или создаст новую. Возвращает `insert_id` или `-1`. |
+| [`delete()`](source/Table.php:147) | `array $param`=[`table`, `where` (обязателен), `alias`, `log`, `execute`] | `void`. Удаляет записи по `where`. |
+
+#### Структура и утилиты
+
+| Имя функции | Параметры | Результат и описание |
+|-------------|-----------|----------------------|
+| [`getPrimary()`](source/Table.php:177) | `string $table` — имя таблицы;<br> `string $alias` — алиас соединения | `string`. Имя первичного ключа таблицы (пустая строка, если ключа нет). Результат кэшируется. |
+| [`uuid()`](source/Table.php:370) | `int $count = -1` — длина кода (по умолчанию `$lengthUUID`) | `string`. Генерирует UUID (v4): при `$count < 36` — компактный код без дефисов, при `$count >= 36` — стандартный UUID с дефисами. |
 
 ### Параметры `$param` методов записи
 
