@@ -146,7 +146,7 @@ class ExecuteTest extends BaseTestCase
 
         $this->assertSame(['mike', 'boris'], array_column($rows, 'NAME'));
 
-        mysqli_free_result($result);
+        Base::free($result);
         $stmt->close();
     }
 
@@ -162,7 +162,7 @@ class ExecuteTest extends BaseTestCase
         $row = Base::read($result);
         $this->assertSame(['NAME' => 'soma'], $row);
 
-        mysqli_free_result($result);
+        Base::free($result);
         $stmt->close();
     }
 

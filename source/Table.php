@@ -195,7 +195,7 @@ class Table
 
             } finally {
                 if ($r) {
-                    mysqli_free_result($r);
+                    Base::free($r);
                 }
                 if ($stmt) {
                     $stmt->close();

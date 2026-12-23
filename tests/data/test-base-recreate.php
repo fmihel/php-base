@@ -42,7 +42,7 @@ function base_recreate(array $config): int
     $alias = $config['alias'];
 
     // подключение (реальное соединение произойдёт при первом запросе)
-    Base::connect($config['server'], $config['user'], $config['pass'], $config['baseName'], $alias);
+    Base::connect($config);
 
     // отключаем проверку внешних ключей на время пересоздания таблиц
     Base::query('SET FOREIGN_KEY_CHECKS = 0', $alias);

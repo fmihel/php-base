@@ -7,7 +7,7 @@ require_once __DIR__.'/config.php';
 // use fmihel\base\Base;
 use fmihel\console;
 
-// Base::connect(config['server'], config['user'], config['pass'], config['baseName'], config['alias']);
+// Base::connect(config);
 console::log('start');
 try {
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);

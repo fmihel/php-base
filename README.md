@@ -7,244 +7,122 @@
 - Все значения в запросах передаются через подготовленные выражения (`prepare` / `execute`), типы (`i`, `s`, `d`, `b`) определяются автоматически.
 - Есть кэширование информации о структуре таблиц и первичных ключей.
 
-## Установка
+## 1. Установка
 
 ```bash
 composer require fmihel/php-base
 ```
 
-## Содержание
-
-- [Быстрый старт](#быстрый-старт)
-- [Класс Base](#класс-base)
-  - [Подключение / отключение](#подключение--отключение)
-  - [Кодировка](#кодировка)
-  - [Низкоуровневые запросы](#низкоуровневые-запросы)
-  - [Высокоуровневые выборки](#высокоуровневые-выборки)
-  - [Подготовленные запросы](#подготовленные-запросы)
-  - [Транзакции](#транзакции)
-  - [Структура таблиц](#структура-таблиц)
-  - [Кэш](#кэш)
-- [Класс Table](#класс-table)
-  - [update](#update)
-  - [insert](#insert)
-  - [insertOrUpdate](#insertorupdate)
-  - [getPrimary](#getprimary)
-  - [uuid](#uuid)
-  - [Функциональные значения (EXPRESSION)](#функциональные-значения-expression)
-- [Обработка ошибок](#обработка-ошибок)
-
----
-
-## Быстрый старт
+## 2. Быстрый старт
 
 ```php
 use fmihel\base\Base;
+use fmihel\base\exceptions\BaseException;
+use fmihel\base\exceptions\ConnectError;
 
 require_once __DIR__ . '/vendor/autoload.php';
 
 // сохранение параметров подключения (реального соединения ещё нет)
-Base::connect('localhost', 'user', 'pass', 'database', 'alias');
+Base::connect([
+    'server'   => 'localhost',
+    'baseName' => 'test',
+    'user'     => 'test',
+    'pass'     => 'test',
+    'alias'    => 'test',
+]);
 
-// первый запрос установит соединение автоматически
-$rows = Base::rows('select * from `users`', 'alias');
+try {
+    // первый запрос установит соединение автоматически
+    $rows = Base::rows('select * from `users`', 'test');
+} catch (ConnectError $e) {
+    // не удалось подключиться к базе
+} catch (BaseException $e) {
+    // ошибка SQL / пустой результат
+}
 ```
 
-Параметры подключения передаются в [`Base::connect()`](source/Base.php:53):
+Параметры подключения передаются единым массивом в [`Base::connect()`](source/Base.php:40):
 
-| Параметр   | Описание                                        |
-|------------|-------------------------------------------------|
-| `$server`  | хост сервера БД                                 |
-| `$user`    | пользователь                                    |
-| `$pass`    | пароль                                          |
-| `$baseName`| имя базы данных                                 |
-| `$alias`   | алиас соединения (используется во всех методах) |
-| `$default` | массив значений по умолчанию (необязательно)    |
+| Ключ       | Описание                                                       |
+|------------|----------------------------------------------------------------|
+| `server`   | хост сервера БД                                                |
+| `user`     | пользователь                                                   |
+| `pass`     | пароль                                                         |
+| `baseName` | имя базы данных                                                |
+| `alias`    | алиас соединения (используется во всех методах)                |
+| `charset`  | кодировка соединения (алиас ключа `coding`, по умолчанию `utf8`) |
+| `port`     | порт (необязательно)                                           |
+| `socket`   | unix-socket (необязательно)                                    |
+| `default`  | массив значений по умолчанию для методов (необязательно)       |
 
 Во всех методах вторым параметром передаётся **алиас соединения**, что позволяет работать одновременно с несколькими базами.
 
----
-
-## Класс Base
+## 3. Класс Base
 
 Класс [`Base`](source/Base.php:23) — низкоуровневая обёртка над `mysqli`.
 
-### Подключение / отключение
+### Публичные методы
 
-```php
-// сохранить параметры подключения
-Base::connect($server, $user, $pass, $baseName, $alias);
+| Имя и интерфейс | Возвращаемый результат | Описание |
+|-----------------|------------------------|----------|
+| [`connect(array $config)`](source/Base.php:40) | `void` | Сохраняет параметры подключения по алиасу (реального соединения ещё нет). |
+| [`disconnect(string $alias)`](source/Base.php:63) | `void` | Закрывает соединение по алиасу и сбрасывает кэш. |
+| [`is_connected(string $alias): bool`](source/Base.php:86) | `bool` | Признак того, что соединение установлено. |
+| [`option(string $key, array $param, string $alias)`](source/Base.php:94) | `mixed` | Вычисляет значение параметра `$key`: из `$param`, затем из `default` соединения, затем из [`Base::$default`](source/Base.php:29). |
+| [`charSet(string $alias, $coding = null): string`](source/Base.php:170) | `string` | Без `$coding` — возвращает текущую кодировку; с `$coding` — устанавливает её. |
+| [`query(string $sql, string $alias, array $param = [])`](source/Base.php:201) | `mysqli_result\|bool` | Простой запрос без шаблонов: `mysqli_result` для выборок, `true` для модифицирующих. |
+| [`ds(string $sql, string $alias, array $param = [])`](source/Base.php:216) | `mysqli_result` | Возвращает DataSet для перебора строк через `read()`. |
+| [`read($ds)`](source/Base.php:222) | `array\|null` | Читает очередную строку DataSet (асс. массив) или `null` в конце. |
+| [`free($ds)`](source/Base.php:237) | `void` | Освобождает ресурс результата. |
+| [`first($ds)`](source/Base.php:251) | `mixed` | Перемещает указатель DataSet на первую строку, возвращает сам `$ds`. |
+| [`value(string $sql, string $alias, array $param = [])`](source/Base.php:277) | `mixed` | Значение первого поля (или поля `$param['field']`); при пустом/ошибочном результате — `$param['default']`. |
+| [`row(string $sql, string $alias, array $param = []): array`](source/Base.php:315) | `array` | Первая строка запроса или `[]`. |
+| [`rows(string $sql, string $alias, array $param = []): array`](source/Base.php:342) | `array` | Набор строк; поддерживает `$param['filter']`. |
+| [`startTransaction(string $alias)`](source/Base.php:386) | `void` | Открывает транзакцию (поддерживает вложенность через счётчик). |
+| [`commit(string $alias)`](source/Base.php:406) | `void` | Подтверждает транзакцию (COMMIT при обнулении счётчика). |
+| [`rollback(string $alias)`](source/Base.php:428) | `void` | Откатывает транзакцию (ROLLBACK при обнулении счётчика). |
+| [`prepare(string $template, string $alias): PreparedStatement`](source/Base.php:472) | [`PreparedStatement`](source/PreparedStatement.php:20) | Подготавливает запрос; стиль и порядок плейсхолдеров фиксируются здесь. |
+| [`execute($stmt, array $FieldValues)`](source/Base.php:496) | `mysqli_result\|bool` | Привязывает значения и выполняет подготовленный запрос. |
+| [`fieldsInfo(string $table, string $alias, string $infoType = 'short', bool $refresh = false): array`](source/Base.php:538) | `array` | Информация о полях таблицы в форме `$infoType`. |
 
-// признак того, что соединение установлено
-Base::connected($alias); // bool
+### Публичные константы и свойства
 
-// закрыть соединение и сбросить кэш
-Base::disconnect($alias);
-```
+| Имя | Значение / тип | Описание |
+|-----|----------------|----------|
+| [`Base::EXCEPTION`](source/Base.php:25) | `'-exception-'` | Маркер: при пустом/ошибочном результате выбросить `BaseException`. |
+| [`Base::UNDEFINED`](source/Base.php:26) | `'-undefined-'` | Маркер «значение не задано». |
+| [`Base::$default`](source/Base.php:29) | `array` | Общие значения по умолчанию для всех соединений (`coding`, `default`). |
+| [`Base::$connections`](source/Base.php:35) | `array` | Хранилище параметров и состояния соединений по алиасам. |
 
-Реальное соединение открывается автоматически (метод `connection()`) внутри первого метода, требующего работу с базой. Если соединение невозможно — выбрасывается исключение [`BaseNotConnect`](source/exceptions/BaseNotConnect.php).
+### Параметр `$param` методов выборки
 
-### Кодировка
+| Ключ      | Описание                                                                |
+|-----------|-------------------------------------------------------------------------|
+| `default` | значение, возвращаемое при пустом/ошибочном результате                  |
+| `field`   | имя поля, значение которого вернёт `value()` (иначе — первое поле)      |
+| `filter`  | функция обработки каждой строки (`rows()`); вернув `null`, можно исключить строку |
+| `coding`  | временная кодировка соединения                                          |
 
-```php
-// получить текущую кодировку
-$coding = Base::charSet($alias);
+Если `default` не задан, при пустом/ошибочном результате выбрасывается [`BaseException`](source/exceptions/BaseException.php). Чтобы вместо исключения получить значение — передайте `['default' => ...]`.
 
-// установить кодировку
-Base::charSet($alias, 'utf8mb4');
+### `fieldsInfo()` — форма результата
 
-// в момент запроса можно временно переопределить кодировку через param['coding']
-Base::rows('select * from `users`', $alias, ['coding' => 'cp1251']);
-```
-
-При установке кодировки соединение приводится к заданной, а предыдущая восстанавливается после выполнения операции. Значение по умолчанию — `utf8` (см. [`Base::$default`](source/Base.php:31)).
-
-### Низкоуровневые запросы
-
-```php
-// выполнить простой запрос без шаблонов
-$result = Base::query('update `users` set `AGE` = 30 where `ID_USER` = 1', $alias);
-// для выборок вернёт mysqli_result, для модифицирующих — true
-
-// получить DataSet и перебрать строки
-$ds = Base::ds('select * from `users`', $alias);
-while (($row = Base::read($ds)) !== null) {
-    // $row — ассоциативный массив
-}
-
-// переместить указатель на первую строку
-Base::first($ds);
-```
-
-- [`Base::query()`](source/Base.php:131) — простой запрос без шаблонов.
-- [`Base::ds()`](source/Base.php:153) — возвращает DataSet (`mysqli_result`).
-- [`Base::read()`](source/Base.php:159) — читает строку из DataSet или `null` в конце.
-- [`Base::first()`](source/Base.php:169) — сбрасывает указатель на первую строку.
-
-### Высокоуровневые выборки
-
-Все методы принимают параметр `$param`, управляющий поведением:
-
-| Ключ       | Описание                                                                 |
-|------------|--------------------------------------------------------------------------|
-| `default`  | значение, возвращаемое при пустом/ошибочном результате                    |
-| `field`    | имя поля, значение которого вернёт `value()` (иначе — первое поле)       |
-| `filter`   | функция обработки каждой строки (для `rows()`)                           |
-| `coding`   | временная кодировка соединения                                           |
-
-Если `default` не задан или равен [`Base::EXCEPTION`](source/Base.php:27) (значение `'-exception-'`), при пустом/ошибочном результате выбрасывается [`BaseException`](source/exceptions/BaseException.php).
-
-```php
-// значение первого поля (или поля из param['field'])
-$age = Base::value('select `AGE` from `users` where `ID_USER` = 1', $alias);
-
-// первая строка запроса
-$row = Base::row('select * from `users` where `ID_USER` = 1', $alias);
-
-// набор строк
-$rows = Base::rows('select * from `users`', $alias);
-
-// с обработкой значений через filter
-$rows = Base::rows('select * from `users`', $alias, [
-    'filter' => function ($row) {
-        $row['AGE'] = (int) $row['AGE'];
-        return $row; // вернуть null, чтобы исключить строку из результата
-    },
-]);
-
-// результат по умолчанию вместо исключения
-$row = Base::row('select * from `users` where `ID_USER` = 999', $alias, ['default' => []]);
-```
-
-- [`Base::value()`](source/Base.php:188) — значение одного поля.
-- [`Base::row()`](source/Base.php:221) — первая строка.
-- [`Base::rows()`](source/Base.php:255) — набор строк. Для `rows()` значением по умолчанию является `[]`.
-
-### Подготовленные запросы
-
-Два стиля плейсхолдеров (смешивать в одном запросе нельзя):
-
-```php
-// 1) именованный стиль
-$stmt = Base::prepare('update `users` set `NAME` = ?NAME where `ID_USER` = ?ID_USER', $alias);
-Base::execute($stmt, ['NAME' => 'Mike', 'ID_USER' => 1]);
-Base::execute($stmt, ['NAME' => 'Soma', 'ID_USER' => 2]); // запрос переиспользуется
-$stmt->close();
-
-// 2) позиционный стиль
-$stmt = Base::prepare('insert into `users` (`NAME`,`AGE`) values (?,?)', $alias);
-Base::execute($stmt, ['Mike', 30]);
-$stmt->close();
-```
-
-- [`Base::prepare()`](source/Base.php:387) — подготавливает запрос и возвращает объект [`PreparedStatement`](source/PreparedStatement.php:20). Тип и порядок имён фиксируются на этапе подготовки.
-- [`Base::execute()`](source/Base.php:417) — привязывает значения и выполняет запрос. Для выборок возвращает `mysqli_result`, иначе `true`. Типы (`i`, `s`, `d`, `b`) определяются автоматически.
-
-Один подготовленный запрос можно выполнять многократно с разными данными — это эффективно и защищает от SQL-инъекций.
-
-### Транзакции
-
-```php
-Base::startTransaction($alias);
-try {
-    Base::query('update `users` set `AGE` = 30 where `ID_USER` = 1', $alias);
-    Base::commit($alias);
-} catch (\Exception $e) {
-    Base::rollback($alias);
-}
-```
-
-- [`Base::startTransaction()`](source/Base.php:302) — открывает транзакцию.
-- [`Base::commit()`](source/Base.php:322) — подтверждает транзакцию.
-- [`Base::rollback()`](source/Base.php:345) — откатывает транзакцию.
-
-Транзакции поддерживают **вложенность** через внутренний счётчик: реальный `START TRANSACTION` выполняется только при первом входе, а `COMMIT` — при обнулении счётчика.
-
-### Структура таблиц
-
-```php
-// список имён полей: ['ID_USER', 'NAME', 'AGE', ...]
-Base::fieldsInfo('users', $alias);
-
-// хеш [ИмяПоля => Тип]: ['ID_USER' => 'int(11)', ...]
-Base::fieldsInfo('users', $alias, 'types');
-
-// полные строки SHOW COLUMNS
-Base::fieldsInfo('users', $alias, 'full');
-
-// хеш [ИмяПоля => код prepare]: ['NAME' => 's', 'AGE' => 'i', ...]
-Base::fieldsInfo('users', $alias, 'prepare');
-
-// принудительно перечитать из базы, минуя кэш
-Base::fieldsInfo('users', $alias, 'short', true);
-```
-
-[`Base::fieldsInfo()`](source/Base.php:458) возвращает форму результата по `$infoType`:
-
-| `$infoType` | Результат                                                     |
-|-------------|---------------------------------------------------------------|
-| `short`     | список имён полей (по умолчанию)                              |
-| `types`     | хеш `[ИмяПоля => Тип]`                                        |
-| `full`      | массив строк, как их вернул `SHOW COLUMNS`                    |
-| `prepare`   | хеш `[ИмяПоля => код prepare]`                                |
+| `$infoType` | Результат                          |
+|-------------|------------------------------------|
+| `short`     | список имён полей (по умолчанию)   |
+| `types`     | хеш `[ИмяПоля => Тип]`             |
+| `full`      | массив строк, как их вернул `SHOW COLUMNS` (включая `prepare`) |
+| `prepare`   | хеш `[ИмяПоля => код prepare]`     |
 
 Данные кэшируются на уровне соединения; кэш сбрасывается при `disconnect()`.
 
-### Кэш
+### Функциональные значения (EXPRESSION)
 
-Статический класс [`Cache`](source/Cache.php:9) используется для кэширования структуры таблиц и первичных ключей.
+Любое значение в `data` методов `Table` можно обернуть в глобальную функцию `EXPRESSION()`, чтобы оно попало в SQL **как есть**, без параметризации (для `CURRENT_TIMESTAMP`, `NOW()`, `AGE = AGE + 1` и т.п.). Функции [`EXPRESSION()`](source/utils/EXPRESSION.php:28), [`UN_EXPRESSION()`](source/utils/EXPRESSION.php:34) и [`IS_EXPRESSION()`](source/utils/EXPRESSION.php:43) объявлены глобально и подключаются через Composer.
 
-```php
-Cache::cache(['key'], fn() => ...);   // получить/вычислить значение
-Cache::update(['key'], $data);  // обновить значение
-Cache::free();                  // очистить весь кэш
-```
+## 4. Класс Table
 
----
-
-## Класс Table
-
-Класс [`Table`](source/Table.php:8) — высокоуровневые операции над таблицами. Использует `Base` под капотом, автоматически фильтрует данные по существующим полям и исключает первичный ключ из обновления/вставки там, где это необходимо.
+Класс [`Table`](source/Table.php:13) — высокоуровневые операции над таблицами. Использует `Base` под капотом, автоматически фильтрует данные по существующим полям и исключает первичный ключ там, где это необходимо.
 
 Свойства настройки UUID:
 
@@ -253,90 +131,66 @@ Table::$lengthUUID = 32;  // длина генерируемого кода
 Table::$nameUUID   = 'UUID';
 ```
 
-### update
+### Публичные методы
 
-[`Table::update()`](source/Table.php:16) — обновление записей таблицы.
+| Имя и интерфейс | Возвращаемый результат | Описание |
+|-----------------|------------------------|----------|
+| [`update(array $param)`](source/Table.php:20) | `void` | Обновляет записи таблицы. `where` обязателен. Первичный ключ автоматически исключается из `data`. |
+| [`insert(array $param)`](source/Table.php:62) | `int` | Вставляет запись. Возвращает `insert_id` или `-1`. Первичный ключ автоматически исключается. |
+| [`insertOrUpdate(array $param)`](source/Table.php:104) | `int` | `INSERT ... ON DUPLICATE KEY UPDATE`: обновит существующую запись или создаст новую. Возвращает `insert_id` или `-1`. |
+| [`delete(array $param)`](source/Table.php:147) | `void` | Удаляет записи по `where` (обязателен). |
+| [`getPrimary(string $table, string $alias): string`](source/Table.php:177) | `string` | Имя первичного ключа таблицы (пустая строка, если ключа нет). Результат кэшируется. |
+| [`uuid(int $count = -1)`](source/Table.php:370) | `string` | Генерирует UUID (v4): при `$count < 36` — компактный код без дефисов, при `$count >= 36` — стандартный UUID с дефисами. |
+
+### Параметры `$param` методов записи
+
+| Ключ      | Описание                                                          |
+|-----------|-------------------------------------------------------------------|
+| `table`   | имя таблицы                                                       |
+| `data`    | данные (именованный список `[Поле => Значение]`)                  |
+| `where`   | условие (`update`, `delete` — обязательно, иначе `BaseException`) |
+| `alias`   | алиас соединения                                                  |
+| `coding`  | кодировка                                                         |
+| `exclude` | список исключаемых имён из `data`                                 |
+| `include` | список включаемых имён из `data`                                  |
+| `log`     | если `true` — вывести в лог получившийся запрос                   |
+| `execute` | если `true` (по умолчанию) — выполнить запрос                     |
+
+### Примеры
 
 ```php
+use fmihel\base\Table;
+
+// update
 Table::update([
-    'table'   => 'users',
-    'data'    => ['NAME' => 'RENAME', 'ID_USER' => 1],
-    'where'   => 'ID_USER=?ID_USER',
-    'alias'   => 'test',
-    'execute' => true,
+    'table' => 'users',
+    'data'  => ['NAME' => 'RENAME', 'ID_USER' => 1],
+    'where' => '`ID_USER` = ?ID_USER',
+    'alias' => 'test',
 ]);
-```
 
-| Ключ       | Описание                                                  |
-|------------|-----------------------------------------------------------|
-| `table`    | имя таблицы                                               |
-| `data`     | данные (именованный список)                               |
-| `where`    | условие **обязательно** (иначе `BaseException`)           |
-| `alias`    | алиас соединения                                          |
-| `coding`   | кодировка                                                 |
-| `exclude`  | список исключаемых имён из `data`                         |
-| `include`  | список включаемых имён из `data`                          |
-| `log`      | если `true` — вывести в лог получившийся запрос           |
-| `execute`  | если `true` (по умолчанию) — выполнить запрос             |
-
-Первичный ключ таблицы автоматически добавляется в `exclude`.
-
-### insert
-
-[`Table::insert()`](source/Table.php:84) — вставка записи. Возвращает `insert_id` или `-1`.
-
-```php
+// insert
 $id = Table::insert([
     'table' => 'users',
     'data'  => ['NAME' => 'INSERTED', 'AGE' => 333],
     'alias' => 'test',
 ]);
-```
 
-Параметры аналогичны `update()` (кроме `where`, который здесь не требуется). Первичный ключ автоматически исключается из вставляемых данных.
-
-### insertOrUpdate
-
-[`Table::insertOrUpdate()`](source/Table.php:153) — выполняет `INSERT ... ON DUPLICATE KEY UPDATE`. Если запись с таким ключом существует — обновит, иначе создаст. Возвращает `insert_id` или `-1`.
-
-```php
+// insertOrUpdate
 $id = Table::insertOrUpdate([
     'table' => 'users',
     'data'  => ['NAME' => 'MODIF', 'ID_USER' => 2],
     'alias' => 'test',
 ]);
-```
 
-Поля, кроме первичного ключа, попадают в секцию `UPDATE`.
+// delete
+Table::delete([
+    'table' => 'users',
+    'where' => '`ID_USER` = 2 or `ID_USER` = 3',
+    'alias' => 'test',
+]);
 
-### getPrimary
-
-[`Table::getPrimary()`](source/Table.php:229) — возвращает имя первичного ключа таблицы (или пустую строку, если его нет). Результат кэшируется.
-
-```php
-$pk = Table::getPrimary('users', 'test'); // 'ID_USER'
-```
-
-### uuid
-
-[`Table::uuid()`](source/Table.php:259) — генерирует UUID (версия 4). По умолчанию возвращает 32-символьный код без дефисов; если `$count >= 36` — стандартный UUID с дефисами.
-
-```php
-$uuid = Table::uuid();      // 32 символа
-$uuid = Table::uuid(8);     // 8 символов
-$uuid = Table::uuid(36);    // стандартный UUID: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
-```
-
-### Функциональные значения (EXPRESSION)
-
-Любое значение в `data` можно обернуть в глобальную функцию `EXPRESSION()`, чтобы оно попало в результирующий SQL **как есть**, без параметризации (плейсхолдера). Это удобно для SQL-выражений: функций (`CURRENT_TIMESTAMP`, `NOW()`), вычислений по столбцу (`AGE = AGE + 1`) и т.п.
-
-Функции `EXPRESSION()`, `IS_EXPRESSION()`, `UN_EXPRESSION()` объявлены глобально (подключаются автоматически через Composer), вызывать их можно без namespace.
-
-```php
-use fmihel\base\Table;
-
-// обновление: `LAST_MODIFY` подставится как выражение
+// функциональное значение (подставляется в SQL как есть)
 Table::update([
     'table' => 'users',
     'data'  => ['LAST_MODIFY' => EXPRESSION('CURRENT_TIMESTAMP'), 'ID_USER' => 1],
@@ -344,35 +198,23 @@ Table::update([
     'alias' => 'test',
 ]);
 // update `users` set `LAST_MODIFY`=CURRENT_TIMESTAMP where `ID_USER` = 1
-
-// выражение может ссылаться на столбец таблицы
-Table::update([
-    'table' => 'users',
-    'data'  => ['AGE' => EXPRESSION('`AGE` + 1')],
-    'where' => '`ID_USER` = 1',
-    'alias' => 'test',
-]);
-// update `users` set `AGE`=`AGE` + 1 where `ID_USER` = 1
 ```
 
-Поддерживается во всех методах записи: [`update()`](#update), [`insert()`](#insert) и [`insertOrUpdate()`](#insertorupdate) (для `insert` / `insertOrUpdate` выражение в `VALUES` вычисляется в контексте вставляемой строки, поэтому ссылки на другие столбцы этой строки недоступны — используйте функции и литералы).
+## 5. Обработка ошибок
 
-Обычные значения (не обёрнутые в `EXPRESSION()`) по-прежнему передаются через подготовленные выражения с автоматическим определением типа.
+Исключения находятся в пространстве имён [`fmihel\base\exceptions`](source/exceptions).
 
----
+| Имя класса | Описание |
+|------------|----------|
+| [`BaseException`](source/exceptions/BaseException.php) | Базовое исключение библиотеки (наследник `\Exception`): ошибка SQL, пустой результат и другие ошибки уровня `Base`/`Table`. |
+| [`ConnectError`](source/exceptions/ConnectError.php) | Не удалось подключиться к базе (наследник `BaseException`). |
+| [`TransactionError`](source/exceptions/TransactionError.php) | Ошибка управления транзакцией: сбой `startTransaction` / `commit` / `rollback` (наследник `BaseException`). |
+| [`MethodIsNotDefined`](source/exceptions/MethodIsNotDefined.php) | Вызов неопределённого метода (наследник `BaseException`). |
+| [`ParamNotDefined`](source/exceptions/ParamNotDefined.php) | Не задан обязательный параметр (наследник `BaseException`). |
 
-## Обработка ошибок
+Все исключения наследуются от [`BaseException`](source/exceptions/BaseException.php), поэтому достаточно перехватить `BaseException`, чтобы поймать любую ошибку библиотеки (а `ConnectError` — при необходимости отдельно).
 
-Исключения находятся в пространстве имён [`fmihel\base\exceptions`](source/exceptions):
-
-| Исключение                                                       | Когда выбрасывается                                            |
-|------------------------------------------------------------------|----------------------------------------------------------------|
-| [`BaseException`](source/exceptions/BaseException.php)           | ошибка SQL, пустой результат при `default = Base::EXCEPTION`   |
-| [`BaseNotConnect`](source/exceptions/BaseNotConnect.php)         | не удалось подключиться к базе                                 |
-| [`MethodIsNotDefined`](source/exceptions/MethodIsNotDefined.php) | вызов неопределённого метода                                   |
-| [`ParamNotDefined`](source/exceptions/ParamNotDefined.php)       | не задан обязательный параметр                                 |
-
-Значение по умолчанию [`Base::EXCEPTION`](source/Base.php:27) (`'-exception-'`) используется как маркер: если для выборки не задан `default` (или он равен этому маркеру), при пустом/ошибочном результате выбрасывается `BaseException`. Чтобы вместо исключения получить значение по умолчанию — передайте `['default' => ...]`.
+Значение [`Base::EXCEPTION`](source/Base.php:25) (`'-exception-'`) используется как маркер: если для выборки не задан `default` (или он равен этому маркеру), при пустом/ошибочном результате выбрасывается `BaseException`. Чтобы вместо исключения получить значение по умолчанию — передайте `['default' => ...]`.
 
 ## Тесты
 

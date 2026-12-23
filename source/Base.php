@@ -36,22 +36,25 @@ class Base
 
 
     /** сохранение данных в $connections , для подключения к базе в методе connection (ленивое подключение)*/
-    public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
+    // public static function connect(string $server, string $user, string $pass, string $baseName, string $alias, array $default = [])
+    public static function connect(array $config)
     {
+        $alias = $config['alias'] ?? '';
+
         if (! isset(self::$connections[$alias])) {
 
             self::$connections[$alias] = [
-                'server'      => $server,
-                'user'        => $user,
-                'pass'        => $pass,
-                'baseName'    => $baseName,
+                'server'      => $config['server'] ?? '',
+                'user'        => $config['user'] ?? '',
+                'pass'        => $config['pass'] ?? '',
+                'baseName'    => $config['baseName'] ?? '',
                 'alias'       => $alias,
                 'db'          => null,
-                'charset'     => null,
+                'charset'     => $config['charset'] ?? $config['coding'] ?? self::$default['coding'],
                 'transaction' => 0,
-                'port'        => null,
-                'socket'      => null,
-                'default'     => $default,
+                'port'        => $config['port'] ?? null,
+                'socket'      => $config['socket'] ?? null,
+                'default'     => $config['default'] ?? [],
             ];
         }
     }
@@ -299,7 +302,7 @@ class Base
         } catch (\Throwable $th) {
             throw new BaseException($th->getMessage(), $th->getCode(), $th);
         } finally {
-            mysqli_free_result($result);
+            self::free($result);
         }
 
     }
@@ -319,7 +322,7 @@ class Base
         try {
             $row = self::read($result);
         } finally {
-            mysqli_free_result($result);
+            self::free($result);
         }
 
         return empty($row) ? [] : $row;
@@ -365,7 +368,7 @@ class Base
             }
 
         } finally {
-            mysqli_free_result($result);
+            self::free($result);
         }
 
         return $out;

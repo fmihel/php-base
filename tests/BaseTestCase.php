@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\base\test;
 
 use fmihel\base\Base;
@@ -21,13 +22,7 @@ abstract class BaseTestCase extends TestCase
 
         self::$alias = config['alias'];
 
-        Base::connect(
-            config['server'],
-            config['user'],
-            config['pass'],
-            config['baseName'],
-            self::$alias
-        );
+        Base::connect(config);
     }
 
     /** Алиас тестового соединения */
