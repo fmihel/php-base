@@ -4,7 +4,7 @@ namespace fmihel\base\test\Table;
 
 use fmihel\base\Base;
 use fmihel\base\Table;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
 
 use function fmihel\base\utils\EXPRESSION;
@@ -262,10 +262,10 @@ class InsertOrUpdateTest extends BaseTestCase
         $this->assertStringContainsString('ON DUPLICATE KEY UPDATE', $log);
     }
 
-    /** Неизвестный алиас соединения бросает BaseNotConnect */
-    public function testNotConnectedAliasThrowsBaseNotConnect(): void
+    /** Неизвестный алиас соединения бросает ConnectError */
+    public function testNotConnectedAliasThrowsConnectError(): void
     {
-        $this->expectException(BaseNotConnect::class);
+        $this->expectException(ConnectError::class);
 
         Table::insertOrUpdate([
             'table' => 'users',

@@ -4,7 +4,7 @@ namespace fmihel\base\test\Table;
 
 use fmihel\base\Base;
 use fmihel\base\Table;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
 
 use function fmihel\base\utils\EXPRESSION;
@@ -247,10 +247,10 @@ class InsertTest extends BaseTestCase
         $this->assertStringContainsString('?AGE', $log);
     }
 
-    /** Неизвестный алиас соединения бросает BaseNotConnect */
-    public function testInsertNotConnectedAliasThrowsBaseNotConnect(): void
+    /** Неизвестный алиас соединения бросает ConnectError */
+    public function testInsertNotConnectedAliasThrowsConnectError(): void
     {
-        $this->expectException(BaseNotConnect::class);
+        $this->expectException(ConnectError::class);
 
         Table::insert([
             'table' => 'users',

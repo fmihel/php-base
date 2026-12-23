@@ -4,7 +4,7 @@ namespace fmihel\base\test\Base;
 
 use fmihel\base\Base;
 use fmihel\base\exceptions\BaseException;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
 
 /**
@@ -14,7 +14,7 @@ use fmihel\base\test\BaseTestCase;
  *   - для выборок возвращает mysqli_result;
  *   - для модифицирующих запросов возвращает true;
  *   - при ошибке SQL бросает BaseException;
- *   - при отсутствии подключения по алиасу бросает BaseNotConnect.
+ *   - при отсутствии подключения по алиасу бросает ConnectError.
  */
 class QueryTest extends BaseTestCase
 {
@@ -26,7 +26,8 @@ class QueryTest extends BaseTestCase
         $this->assertInstanceOf(\mysqli_result::class, $result);
         $this->assertSame(3, mysqli_num_rows($result));
 
-        mysqli_free_result($result);
+        Base::free($result);
+
     }
 
     /** Содержимое строки результата читается через Base::read() */
@@ -38,7 +39,7 @@ class QueryTest extends BaseTestCase
         $this->assertSame('mike', $row['NAME']);
         $this->assertEquals(23, $row['AGE']);
 
-        mysqli_free_result($result);
+        Base::free($result);
     }
 
     /** Немодифицирующий результат (не выборка) возвращает true */
@@ -53,7 +54,6 @@ class QueryTest extends BaseTestCase
     public function testInvalidSqlThrowsBaseException(): void
     {
         $this->expectException(BaseException::class);
-
         Base::query('select * from `no_such_table_xyz`', $this->alias());
     }
 
@@ -76,10 +76,10 @@ class QueryTest extends BaseTestCase
         Base::query('this is not sql', $this->alias());
     }
 
-    /** Запрос по неизвестному алиасу без connect бросает BaseNotConnect */
-    public function testNotConnectedAliasThrowsBaseNotConnect(): void
+    /** Запрос по неизвестному алиасу без connect бросает ConnectError */
+    public function testNotConnectedAliasThrowsConnectError(): void
     {
-        $this->expectException(BaseNotConnect::class);
+        $this->expectException(ConnectError::class);
 
         Base::query('select 1', 'alias-not-connected-' . uniqid());
     }
@@ -92,6 +92,6 @@ class QueryTest extends BaseTestCase
         $this->assertIsArray(Base::read($result));
         $this->assertNull(Base::read($result));
 
-        mysqli_free_result($result);
+        Base::free($result);
     }
 }

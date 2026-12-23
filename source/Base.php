@@ -31,7 +31,7 @@ class Base
         'default' => false, // только для ::value()
     ];
 
-
+    private static $driver     = null; // mysqli driver (грузить из ::driver)
     public static $connections = []; //
 
 
@@ -69,6 +69,7 @@ class Base
                 self::$connections[$alias]['transaction'] = 0;
             }
             Cache::free();
+            self::$driver = null;
 
         } catch (\Throwable $th) {
             throw new BaseException($th->getMessage(), $th->getCode(), $th);
@@ -90,7 +91,7 @@ class Base
     public static function option(string $key, array $param, string $alias)
     {
         if (!isset(self::$connections[$alias])) {
-            throw new BaseException("alias $alias not define");
+            throw new BaseException("alias `$alias` not define");
         };
 
         if (array_key_exists($key, $param)) {
@@ -137,6 +138,9 @@ class Base
                 $conn['socket']
             );
 
+            if ($db->connect_errno) {
+                throw new ConnectError($db->connect_error, $db->connect_errno);
+            }
 
             $conn['db'] = $db;
 
@@ -237,21 +241,6 @@ class Base
 
         } catch (\Throwable $th) {
             throw new BaseException($th->getMessage(), $th->getCode(), $th);
-        }
-    }
-
-    public static function each($ds, $callback)
-    {
-
-        if (!is_callable($callback)) {
-            throw new BaseException('no callable function');
-        }
-
-
-        while ($row = self::read($ds)) {
-            if ($callback($row) === false) {
-                break;
-            }
         }
     }
 
@@ -418,13 +407,15 @@ class Base
                 $conn = &self::$connections[$alias];
 
                 if ($conn['transaction'] > 0) {
+                    $conn['transaction']--;
                     if ($conn['transaction'] == 0) {
                         mysqli_commit($conn['db']);
                     }
-                    $conn['transaction']--;
+                } else {
+                    throw new TransactionError("overlow call");
                 }
             } catch (\Throwable $th) {
-                throw new TransactionError("commit[$alias]: ".$th->getMessage());
+                throw new TransactionError("commit[$alias]: ".$th->getMessage(), $th->getCode(), $th);
             }
         }, $alias);
 
@@ -443,6 +434,8 @@ class Base
                     if ($conn['transaction'] === 0) {
                         mysqli_rollback($conn['db']);
                     }
+                } else {
+                    throw new TransactionError("overlow call");
                 }
             } catch (\Throwable $th) {
                 throw new TransactionError("rollback[$alias]: ".$th->getMessage());
@@ -599,10 +592,12 @@ class Base
     private static function invoke($method, string $alias, array $param = [])
     {
 
-        self::connection($alias);
+        self::push_report_mode(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-        self::report_mode_story(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
         try {
+            self::connection($alias);
+
             $coding     = $param['coding'] ?? null;
             $prevCoding = false;
             if (!empty($coding)) {
@@ -624,7 +619,7 @@ class Base
             }
 
         } finally {
-            self::report_mode_restory();
+            self::pop_report_mode();
         }
 
     }
@@ -678,17 +673,24 @@ class Base
         return $template;
     }
 
+    private static function driver()
+    {
+        if (is_null(self::$driver)) {
+            self::$driver = new \mysqli_driver();
+        }
+        return self::$driver;
+
+
+    }
     private static $prev_report_mode = [];
     /**
      *  устанавливает новый режим работы с ошибками
      *  ф-ция стековая, для восстановления использовать
-     *  report_mode_restory
+     *  pop_report_mode
      */
-    private static function report_mode_story(int $NEW_MODE)
+    private static function push_report_mode(int $NEW_MODE)
     {
-        $driver = Cache::cache([__METHOD__,'driver'], function () {
-            return new \mysqli_driver();
-        });
+        $driver = self::driver();
 
         $current                  = $driver->report_mode;
         self::$prev_report_mode[] = $current;
@@ -699,14 +701,13 @@ class Base
 
     }
 
-    private static function report_mode_restory()
+    private static function pop_report_mode()
     {
         if (count(self::$prev_report_mode) === 0) {
             throw new \Exception('overload method call');
         }
-        $driver = Cache::cache(['report_mode_story'], function () {
-            return new \mysqli_driver();
-        });
+
+        $driver = self::driver();
 
         $restory = array_pop(self::$prev_report_mode);
         $current = $driver->report_mode;

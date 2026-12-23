@@ -5,7 +5,7 @@ namespace fmihel\base\test\Table;
 use fmihel\base\Base;
 use fmihel\base\Table;
 use fmihel\base\exceptions\BaseException;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
 
 use function fmihel\base\utils\EXPRESSION;
@@ -228,10 +228,10 @@ class UpdateTest extends BaseTestCase
         $this->assertStringContainsString('`NAME`=?NAME', $log);
     }
 
-    /** Неизвестный алиас соединения бросает BaseNotConnect */
-    public function testUpdateNotConnectedAliasThrowsBaseNotConnect(): void
+    /** Неизвестный алиас соединения бросает ConnectError */
+    public function testUpdateNotConnectedAliasThrowsConnectError(): void
     {
-        $this->expectException(BaseNotConnect::class);
+        $this->expectException(ConnectError::class);
 
         Table::update([
             'table' => 'users',

@@ -3,7 +3,8 @@
 namespace fmihel\base\test\Base;
 
 use fmihel\base\Base;
-use fmihel\base\exceptions\BaseNotConnect;
+use fmihel\base\exceptions\BaseException;
+use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
 
 /**
@@ -65,8 +66,7 @@ class RowsTest extends BaseTestCase
     public function testFilterDropsAllRowsWithDefault(): void
     {
         $rows = Base::rows('select `NAME` from `users`', $this->alias(), [
-            'default' => [],
-            'filter'  => function (array $row) {
+            'filter' => function (array $row) {
                 return null;
             },
         ]);
@@ -83,42 +83,19 @@ class RowsTest extends BaseTestCase
 
     }
 
-    /** Пустой результат с default = [] возвращает пустой массив */
-    public function testEmptyResultWithDefaultEmptyArray(): void
+
+    /** Ошибка SQL бросает BaseException */
+    public function testSqlErrorThrowsBaseException(): void
     {
-        $rows = Base::rows(
-            'select * from `users` where `ID_USER` = 999999',
-            $this->alias(),
-            ['default' => []]
-        );
-
-        $this->assertSame([], $rows);
-    }
-
-    /** Ошибка SQL без default возвращает [] */
-    public function testSqlErrorThrowsWithoutDefault(): void
-    {
-
+        $this->expectException(BaseException::class);
         $rows = Base::rows('select * from `no_such_table_xyz`', $this->alias());
-        $this->assertSame([], $rows);
     }
 
-    /** Ошибка SQL с default = [] возвращает пустой массив */
-    public function testSqlErrorWithDefault(): void
-    {
-        $rows = Base::rows(
-            'select * from `no_such_table_xyz`',
-            $this->alias(),
-            ['default' => []]
-        );
 
-        $this->assertSame([], $rows);
-    }
-
-    /** Запрос по неизвестному алиасу бросает BaseNotConnect */
+    /** Запрос по неизвестному алиасу бросает ConnectError */
     public function testNotConnectedAlias(): void
     {
-        $this->expectException(BaseNotConnect::class);
+        $this->expectException(ConnectError::class);
 
         Base::rows('select 1', 'alias-not-connected-' . uniqid());
     }

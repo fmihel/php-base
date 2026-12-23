@@ -4,3 +4,4 @@ debug/
 .phpunit.result.cache
 .phpunit.cache/
 build/
+/notest

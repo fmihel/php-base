@@ -52,7 +52,7 @@ class Table
             $q = "update `$table` set $set where $where";
 
             if ($param['log']) {
-                console::log($q);
+                self::log($q);
             }
 
             self::execute($q, self::bindData($data), $param, $alias, $coding);
@@ -88,7 +88,7 @@ class Table
         if ($fields) {
             $q = "insert into `$table` ($fields) values ($values)";
             if ($param['log']) {
-                console::log($q);
+                self::log($q);
             }
 
             return self::execute($q, self::bindData($data), $param, $alias, $coding, true);
@@ -135,7 +135,7 @@ class Table
             }
 
             if ($param['log']) {
-                console::log($q);
+                self::log($q);
             }
 
             return self::execute($q, self::bindData($data), $param, $alias, $coding, true);
@@ -164,7 +164,7 @@ class Table
 
         $q = "delete from `$table` where $where";
         if ($param['log']) {
-            console::log($q);
+            self::log($q);
         }
 
         if ($param['execute']) {
@@ -183,6 +183,9 @@ class Table
                     WHERE TABLE_SCHEMA = DATABASE()
                     AND TABLE_NAME = ?
                 AND CONSTRAINT_NAME = 'PRIMARY'";
+
+            $stmt = null;
+            $r    = null;
 
             try {
                 $stmt = Base::prepare($q, $alias);
@@ -387,6 +390,15 @@ class Table
 
     }
 
+    private static function log(string $msg)
+    {
+        if (class_exists(\fmihel\console::class)) {
+            console::log($msg);
+        } else {
+            error_log($msg);
+
+        }
+    }
 
 
 }
