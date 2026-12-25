@@ -6,7 +6,6 @@ use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\ConnectError;
 use fmihel\base\exceptions\ParamNotDefined;
 use fmihel\base\exceptions\TransactionError;
-use fmihel\console;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
 
