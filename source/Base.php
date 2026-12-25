@@ -6,6 +6,7 @@ use fmihel\base\exceptions\BaseException;
 use fmihel\base\exceptions\ConnectError;
 use fmihel\base\exceptions\ParamNotDefined;
 use fmihel\base\exceptions\TransactionError;
+use fmihel\console;
 
 use function fmihel\base\utils\fieldTypeAsPrepare;
 
@@ -27,12 +28,12 @@ class Base
 
     // некотороые общии для всех методов значения по умолчанию
     public static $default = [
-        'coding'  => 'utf8',
+        'coding'  => 'utf8mb4',
         'default' => false, // только для ::value()
     ];
 
-    private static $driver     = null; // mysqli driver (грузить из ::driver)
-    public static $connections = []; //
+    private static $driver      = null; // mysqli driver (грузить из ::driver)
+    private static $connections = []; //
 
 
     /** сохранение данных в $connections , для подключения к базе в методе connection (ленивое подключение)*/
@@ -43,6 +44,8 @@ class Base
 
         if (! isset(self::$connections[$alias])) {
 
+            $acoding = (isset($config['coding']) && !empty($config['coding'])) ? ['coding' => $config['coding']] : [];
+
             self::$connections[$alias] = [
                 'server'      => $config['server'] ?? '',
                 'user'        => $config['user'] ?? '',
@@ -50,11 +53,14 @@ class Base
                 'baseName'    => $config['baseName'] ?? '',
                 'alias'       => $alias,
                 'db'          => null,
-                'charset'     => $config['charset'] ?? $config['coding'] ?? self::$default['coding'],
+                'coding'      => null,
                 'transaction' => 0,
                 'port'        => $config['port'] ?? null,
                 'socket'      => $config['socket'] ?? null,
-                'default'     => $config['default'] ?? [],
+                'default'     => array_merge(
+                    $acoding,
+                    $config['default'] ?? []
+                ),
             ];
         }
     }
@@ -68,8 +74,8 @@ class Base
             }
             if (isset(self::$connections[$alias])) {
                 self::$connections[$alias]['db']          = null;
-                self::$connections[$alias]['charset']     = null;
                 self::$connections[$alias]['transaction'] = 0;
+                self::$connections[$alias]['coding']      = null;
             }
             Cache::free();
             self::$driver = null;
@@ -90,19 +96,26 @@ class Base
 
     /**
      * Вычисляет значение по умолчанию любого метода, который использует $param
+     * @param {string} = имя переменнной
+     * @param {array} - приоритетный список, который может содежать нужный параметр
+     * @param {string} - алиас базы
      */
     public static function option(string $key, array $param, string $alias)
     {
+        // поиска в переданных параметрах
+        if (array_key_exists($key, $param)) {
+            return $param[$key];
+        }
+
         if (!isset(self::$connections[$alias])) {
             throw new BaseException("alias `$alias` not define");
         };
 
-        if (array_key_exists($key, $param)) {
-            return $param[$key];
-        }
+        // поиск в значениях по умолчанию
         if (array_key_exists($key, self::$connections[$alias]['default'])) {
             return self::$connections[$alias]['default'][$key];
         }
+        // поиск в общих значениях по умолчанию
         if (array_key_exists($key, self::$default)) {
             return self::$default[$key];
         }
@@ -147,12 +160,22 @@ class Base
 
             $conn['db'] = $db;
 
-            $coding = self::option('coding', [], $alias);
+            // получим текущую физическую кодировку соединения
+            $currentCharset = mysqli_character_set_name($db);
+            // то что хотим в итоге установить
+            $needCharset = self::option('coding', [], $alias);
 
-            if (!empty($coding)) {
-                self::_charSet($alias, $coding);
+            if (empty($needCharset)) {
+                throw new ParamNotDefined('coding');
             }
 
+            // уставновим физически то, что необходимо
+            if ($currentCharset !== $needCharset) {
+                self::_charSet($alias, $needCharset);
+            } else {
+                // выставим в параметре реальное значение
+                $conn['coding'] = $needCharset;
+            }
 
         } catch (\mysqli_sql_exception $e) {
             throw new ConnectError("connect to $alias: ".mysqli_connect_error(), mysqli_connect_errno(), $e);
@@ -179,12 +202,12 @@ class Base
     {
         $conn = &self::$connections[$alias];
         if (empty($coding)) {
-            return $conn['charset'] ?? self::option('coding', [], $alias);
+            return $conn['coding'];
         }
 
-        if ($conn['charset'] !== $coding) {
+        if ($conn['coding'] !== $coding) {
             mysqli_set_charset($conn['db'], $coding);
-            $conn['charset'] = $coding;
+            $conn['coding'] = $coding;
         }
         return $coding;
 

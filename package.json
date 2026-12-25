@@ -1,0 +1,10 @@
+{
+    "name": "fmihel-php-base",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Скрипты запуска серверных тестов (PHPUnit)",
+    "scripts": {
+        "test": "php tests/data/test-base-recreate.php && php vendor/phpunit/phpunit/phpunit --configuration phpunit.xml",
+        "test:watch": "php tests/watch.php"
+    }
+}
