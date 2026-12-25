@@ -35,7 +35,7 @@ class FieldInfoTest extends BaseTestCase
     {
         $fields = Base::fieldsInfo('users', $this->alias(), 'short', true);
 
-        $this->assertSame(['ID_USER', 'NAME', 'AGE', 'LAST_MODIFY'], $fields);
+        $this->assertSame(['ID_USER', 'NAME', 'AGE','UUID', 'LAST_MODIFY'], $fields);
     }
 
     /** infoType по умолчанию — 'short' */
@@ -65,7 +65,8 @@ class FieldInfoTest extends BaseTestCase
         $this->assertSame('int(11)', $types['ID_USER']);
         $this->assertSame('varchar(32)', $types['NAME']);
         $this->assertSame('int(11)', $types['AGE']);
-        $this->assertSame(['ID_USER', 'NAME', 'AGE', 'LAST_MODIFY'], array_keys($types));
+        $this->assertSame('varchar(32)', $types['UUID']);
+        $this->assertSame(['ID_USER', 'NAME', 'AGE','UUID', 'LAST_MODIFY'], array_keys($types));
     }
 
     /** Режим 'full' возвращает строки SHOW COLUMNS с ключами Field/Type/Null/Key/Default/Extra */
@@ -74,7 +75,7 @@ class FieldInfoTest extends BaseTestCase
         $full = Base::fieldsInfo('users', $this->alias(), 'full', true);
 
         $this->assertIsArray($full);
-        $this->assertCount(4, $full);
+        $this->assertCount(5, $full);
         $this->assertIsArray($full[0]);
 
         foreach (['Field', 'Type', 'Null', 'Key', 'Default', 'Extra'] as $key) {
@@ -86,7 +87,7 @@ class FieldInfoTest extends BaseTestCase
         $this->assertSame('PRI', $full[0]['Key']);
 
         $this->assertSame(
-            ['ID_USER', 'NAME', 'AGE', 'LAST_MODIFY'],
+            ['ID_USER', 'NAME', 'AGE','UUID', 'LAST_MODIFY'],
             array_column($full, 'Field')
         );
     }

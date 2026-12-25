@@ -3,7 +3,7 @@
 namespace fmihel\base;
 
 use fmihel\base\exceptions\BaseException;
-use fmihel\console;
+use fmihel\base\exceptions\ParamNotDefined;
 
 use function fmihel\base\utils\IS_EXPRESSION;
 use function fmihel\base\utils\UN_EXPRESSION;
@@ -389,11 +389,45 @@ class Table
         return $full;                          // стандартный UUID (36)
 
     }
+    /** ф-ция устаревшая, введена для совместимости с предыдущими версиями
+    * @param {array} $param = [
+    *   alias,
+    *   table,
+    *   ?data,
+    *   ?UUID,
+    *   ?length
+    * ]
 
+    */
+    public static function insert_uuid(array $param)
+    {
+        if (empty($alias = $param['alias'] ?? null)) {
+            throw new ParamNotDefined('alias');
+        };
+        if (empty($table = $param['table'] ?? null)) {
+            throw new ParamNotDefined('table');
+        };
+
+        $fieldUUID = $param['UUID'] ?? self::$nameUUID;
+        $countUUID = $param['length'] ?? self::$lengthUUID;
+
+        $uuid = self::uuid($countUUID);
+        $data = array_merge([
+            $param['data'] ?? [],
+            $fieldUUID => $uuid,
+        ]);
+
+        return self::insert([
+            'alias' => $alias,
+            'table' => $table,
+            'data'  => $data,
+        ]);
+
+    }
     private static function log(string $msg)
     {
         if (class_exists(\fmihel\console::class)) {
-            console::log($msg);
+            \fmihel\console::log($msg);
         } else {
             error_log($msg);
 

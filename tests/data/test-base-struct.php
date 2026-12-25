@@ -97,6 +97,7 @@ PRIMARY KEY (`ID_PRODUCT`)
   `ID_USER` int(11) NOT NULL AUTO_INCREMENT,
   `NAME` varchar(32) NOT NULL,
   `AGE` int(11) NOT NULL DEFAULT \'0\',
+  `UUID` varchar(32) NOT NULL DEFAULT \'\',
   `LAST_MODIFY` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`ID_USER`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8',
@@ -104,25 +105,29 @@ PRIMARY KEY (`ID_PRODUCT`)
                 0 => 'ID_USER',
                 1 => 'NAME',
                 2 => 'AGE',
-                3 => 'LAST_MODIFY',
+                3 => 'UUID',
+                4 => 'LAST_MODIFY',
             ],
             'rows' => [
                 0 => [
                     'ID_USER'     => '1',
                     'NAME'        => 'mike',
                     'AGE'         => '23',
+                    'UUID'        => '',
                     'LAST_MODIFY' => '2026-12-03 09:32:34',
                 ],
                 1 => [
                     'ID_USER'     => '2',
                     'NAME'        => 'soma',
                     'AGE'         => '20',
+                    'UUID'        => '',
                     'LAST_MODIFY' => '2026-12-03 09:32:51',
                 ],
                 2 => [
                     'ID_USER'     => '3',
                     'NAME'        => 'boris',
                     'AGE'         => '55',
+                    'UUID'        => '',
                     'LAST_MODIFY' => '2026-12-03 09:33:29',
                 ],
             ],

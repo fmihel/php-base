@@ -6,6 +6,7 @@ use fmihel\base\Base;
 use fmihel\base\Table;
 use fmihel\base\exceptions\ConnectError;
 use fmihel\base\test\BaseTestCase;
+use fmihel\console;
 
 use function fmihel\base\utils\EXPRESSION;
 
@@ -302,4 +303,29 @@ class InsertTest extends BaseTestCase
         $this->assertStringNotContainsString('?AGE', $log);
         $this->assertStringContainsString('?NAME', $log);
     }
+    /** include ограничивает список вставляемых полей (остальные — по умолчанию) */
+    public function testInsertUUID(): void
+    {
+        Base::startTransaction($this->alias());
+
+        try {
+            $id = Table::insert_uuid([
+                'table' => 'users',
+                'data'  => ['NAME' => 'inc', 'AGE' => 77],
+                'alias' => $this->alias(),
+            ]);
+
+            $row = Base::row('select `ID_USER`,`UUID` from `users` where `ID_USER` = ' . $id, $this->alias());
+
+            $this->assertNotEmpty($row['UUID']);
+            $this->assertGreaterThan($id, 1);
+
+            Base::commit($this->alias());
+
+        } catch (\Exception $e) {
+            Base::rollback($this->alias());
+        }
+    }
+
+
 }
