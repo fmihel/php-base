@@ -416,6 +416,7 @@ class Base
                 }
                 $conn['transaction']++;
 
+
             } catch (\Throwable $th) {
                 throw new TransactionError("startTransaction[$alias]: ".$th->getMessage());
             }
@@ -432,10 +433,12 @@ class Base
                 $conn = &self::$connections[$alias];
 
                 if ($conn['transaction'] > 0) {
-                    $conn['transaction']--;
-                    if ($conn['transaction'] == 0) {
+
+                    if ($conn['transaction'] === 1) {
                         mysqli_commit($conn['db']);
                     }
+                    $conn['transaction']--;
+
                 } else {
                     throw new TransactionError("overlow call");
                 }
@@ -455,10 +458,11 @@ class Base
                 $conn = &self::$connections[$alias];
 
                 if ($conn['transaction'] > 0) {
-                    $conn['transaction']--;
-                    if ($conn['transaction'] === 0) {
+
+                    if ($conn['transaction'] === 1) {
                         mysqli_rollback($conn['db']);
                     }
+                    $conn['transaction']--;
                 } else {
                     throw new TransactionError("overlow call");
                 }
